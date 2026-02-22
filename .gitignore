@@ -1,0 +1,16 @@
+# Build artifacts
+target/
+
+# Keypairs - NEVER commit
+*-keypair.json
+
+# Environment
+.env
+.env.*
+
+# Node
+node_modules/
+dist/
+
+# OS
+.DS_Store

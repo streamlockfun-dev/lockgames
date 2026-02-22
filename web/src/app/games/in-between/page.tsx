@@ -1,0 +1,812 @@
+"use client";
+
+import { Suspense, useCallback, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams, useRouter } from "next/navigation";
+import { useWallet } from "@solana/wallet-adapter-react";
+import type { Table } from "@/idl/in_between";
+import { WalletButton } from "@/components/shared/WalletButton";
+import { PotDisplay } from "@/components/shared/PotDisplay";
+import { PlayingCard } from "@/components/shared/PlayingCard";
+import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
+import { RulesModal } from "@/components/shared/RulesModal";
+import { PlayerSeats } from "@/components/in-between/PlayerSeats";
+import { BetSlider } from "@/components/in-between/BetSlider";
+import { TurnLog } from "@/components/in-between/TurnLog";
+import { TableLobby } from "@/components/in-between/TableLobby";
+import { CreateTableModal } from "@/components/in-between/CreateTableModal";
+import { useInBetweenLobby, useInBetweenTable } from "@/hooks/useInBetween";
+import { TableState, TurnState, type TurnLogEntry } from "@/idl/in_between";
+import { PublicKey } from "@solana/web3.js";
+import { isInBetween, hitsPost } from "@/lib/cardUtils";
+import { getSolscanTxUrl } from "@/lib/solana";
+import { CLUSTER } from "@/constants";
+
+type SortOption = "latest" | "highest-pot" | "lowest-buyin" | "highest-buyin" | "most-players";
+
+const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "latest", label: "Latest" },
+  { value: "highest-pot", label: "Highest Pot" },
+  { value: "lowest-buyin", label: "Lowest Buy-in" },
+  { value: "highest-buyin", label: "Highest Buy-in" },
+  { value: "most-players", label: "Most Players" },
+];
+
+function sortTables(tables: Table[], sort: SortOption): Table[] {
+  const sorted = [...tables];
+  switch (sort) {
+    case "latest":
+      return sorted.sort((a, b) => b.createdAt - a.createdAt);
+    case "highest-pot":
+      return sorted.sort((a, b) => Number(b.pot - a.pot));
+    case "lowest-buyin":
+      return sorted.sort((a, b) => Number(a.buyInAmount - b.buyInAmount));
+    case "highest-buyin":
+      return sorted.sort((a, b) => Number(b.buyInAmount - a.buyInAmount));
+    case "most-players":
+      return sorted.sort((a, b) => b.players.length - a.players.length);
+    default:
+      return sorted;
+  }
+}
+import { deriveSuit } from "@/lib/cardUtils";
+import { lamportsToSol } from "@/lib/solana";
+
+export default function InBetweenPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex min-h-screen items-center justify-center bg-bg-dark">
+        <LoadingSpinner />
+      </div>
+    }>
+      <InBetweenContent />
+    </Suspense>
+  );
+}
+
+function InBetweenContent() {
+  const { publicKey, connected } = useWallet();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  const tableParam = searchParams.get("table");
+  const activeTableId = tableParam ? BigInt(tableParam) : null;
+  const view = activeTableId !== null ? "table" : "lobby";
+
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOption>("latest");
+
+  const lobby = useInBetweenLobby();
+  const game = useInBetweenTable(view === "table" ? activeTableId : null);
+
+  const navigateToTable = useCallback(
+    (tableId: bigint) => {
+      router.push(`/games/in-between?table=${tableId}`);
+    },
+    [router]
+  );
+
+  const handleJoin = useCallback(
+    async (tableId: bigint) => {
+      const success = await lobby.joinTable(tableId);
+      if (success) {
+        navigateToTable(tableId);
+      }
+    },
+    [lobby, navigateToTable]
+  );
+
+  const handleSelect = useCallback(
+    (tableId: bigint) => {
+      navigateToTable(tableId);
+    },
+    [navigateToTable]
+  );
+
+  const handleCreate = useCallback(
+    async (buyInSol: number, maxPlayers: number) => {
+      const tableId = await lobby.createTable(buyInSol, maxPlayers);
+      if (tableId !== null) {
+        navigateToTable(tableId);
+      }
+      return tableId;
+    },
+    [lobby, navigateToTable]
+  );
+
+  const handleBackToLobby = useCallback(() => {
+    router.push("/games/in-between");
+    lobby.refetch();
+  }, [lobby, router]);
+
+  const sortedTables = useMemo(
+    () => sortTables(lobby.tables, sortBy),
+    [lobby.tables, sortBy]
+  );
+
+  return (
+    <div className="min-h-screen bg-bg-dark">
+      {/* Header */}
+      <header className="border-b border-border bg-bg-card">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+          <div className="flex items-center gap-3">
+            {view === "lobby" ? (
+              <Link
+                href="/"
+                aria-label="Back to home"
+                className="text-text-muted transition-colors hover:text-text-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:rounded"
+              >
+                &larr;
+              </Link>
+            ) : (
+              <button
+                onClick={handleBackToLobby}
+                aria-label="Back to lobby"
+                className="text-text-muted transition-colors hover:text-text-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:rounded"
+              >
+                &larr;
+              </button>
+            )}
+            <span className="text-2xl">{"\u{1F0CF}"}</span>
+            <h1 className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-text-primary">
+              In-Between
+            </h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setRulesOpen(true)}
+              className="rounded-lg border border-gold-primary/60 bg-gold-primary/10 px-3 py-1.5 text-sm font-semibold text-gold-primary transition-colors hover:bg-gold-primary/20 hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+            >
+              How to Play
+            </button>
+            <WalletButton />
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content" className="mx-auto max-w-5xl px-4 py-6">
+        {/* ============= LOBBY VIEW ============= */}
+        {view === "lobby" && (
+          <div className="space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+                Open Tables
+              </h2>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="sort-tables" className="sr-only">Sort tables</label>
+                  <select
+                    id="sort-tables"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    className="rounded-lg border border-border bg-bg-surface px-3 py-2 text-sm text-text-primary outline-none transition-colors hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary"
+                  >
+                    {SORT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  onClick={() => setCreateModalOpen(true)}
+                  disabled={!connected}
+                  className="rounded-lg bg-gold-primary px-4 py-2 text-sm font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+                >
+                  Create Table
+                </button>
+              </div>
+            </div>
+
+            {lobby.loading ? (
+              <div className="flex justify-center py-12">
+                <LoadingSpinner />
+              </div>
+            ) : (
+              <TableLobby
+                tables={sortedTables}
+                onJoin={handleJoin}
+                onSelect={handleSelect}
+                joining={lobby.joining}
+                walletPubkey={publicKey}
+              />
+            )}
+
+            {!connected && (
+              <p className="text-center text-sm text-text-muted">
+                Connect your wallet to create or join tables
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* ============= ACTIVE TABLE VIEW ============= */}
+        {view === "table" && (
+          <div className="space-y-6">
+            {game.loading ? (
+              <div className="flex justify-center py-12">
+                <LoadingSpinner />
+              </div>
+            ) : !game.table ? (
+              <div className="rounded-xl border border-border bg-bg-card p-12 text-center">
+                <p className="text-text-muted">Table not found</p>
+              </div>
+            ) : (
+              <>
+                {/* Players section: Pot (left) + Player Seats */}
+                <div className="rounded-xl border border-border bg-bg-card p-4 flex flex-col sm:flex-row gap-4 sm:gap-6 items-stretch">
+                  <div className="flex-shrink-0 sm:border-r sm:border-border sm:pr-6">
+                    <PotDisplay
+                      amountLamports={Number(game.table.pot)}
+                      label="Pot"
+                      size="sm"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <PlayerSeats
+                      players={game.table.players}
+                      currentTurnIndex={game.table.currentTurnIndex}
+                      currentPlayer={publicKey}
+                    />
+                  </div>
+                </div>
+
+                {/* Waiting State */}
+                {game.table.state === TableState.WaitingForPlayers && (
+                  <div className="rounded-xl border border-border bg-bg-card p-8 text-center">
+                    <p className="mb-2 text-lg text-text-primary">
+                      Waiting for players...
+                    </p>
+                    <p className="mb-4 text-sm text-text-muted">
+                      {game.table.players.length}/{game.table.maxPlayers} players
+                      joined. Buy-in: {lamportsToSol(Number(game.table.buyInAmount))} SOL
+                    </p>
+                    {publicKey &&
+                      game.table.players[0]?.equals(publicKey) && (
+                        <button
+                          onClick={game.startGame}
+                          className="rounded-lg bg-gold-primary px-6 py-2.5 font-bold text-bg-dark transition-colors hover:bg-gold-light focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+                        >
+                          Start Game
+                        </button>
+                      )}
+                  </div>
+                )}
+
+                {/* Finished State */}
+                {game.table.state === TableState.Finished && (
+                  <div className="rounded-xl border border-gold-primary/50 bg-gold-primary/5 p-8 text-center">
+                    <p className="mb-2 text-lg font-bold text-gold-primary">
+                      Game Over!
+                    </p>
+                    <p className="mb-4 text-sm text-text-muted">
+                      The pot has been emptied. Remaining funds settled to L1.
+                    </p>
+                    <button
+                      onClick={handleBackToLobby}
+                      className="rounded-lg border border-gold-primary px-6 py-2 text-sm font-bold text-gold-primary transition-colors hover:bg-gold-primary/10 focus-visible:ring-2 focus-visible:ring-gold-primary"
+                    >
+                      Back to Lobby
+                    </button>
+                  </div>
+                )}
+
+                {/* Active Game — Cards + Betting */}
+                {game.table.state === TableState.Active && game.currentTurn && (
+                  <>
+                    {/* Waiting for VRF to deal cards */}
+                    {game.currentTurn.state === TurnState.WaitingForCards && (
+                      <div className="rounded-xl border border-border bg-bg-card p-6 text-center">
+                        <div className="flex items-center justify-center gap-4 sm:gap-8 mb-4">
+                          <PlayingCard rank={1} suit="spades" faceUp={false} size="lg" />
+                          <div className="flex h-[7.5rem] w-20 items-center justify-center rounded-lg border-2 border-dashed border-border">
+                            <span className="text-2xl text-text-muted">?</span>
+                          </div>
+                          <PlayingCard rank={1} suit="spades" faceUp={false} size="lg" />
+                        </div>
+                        <p className="text-sm text-gold-primary animate-pulse">
+                          Dealing cards...
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Waiting for VRF to resolve bet */}
+                    {game.currentTurn.state === TurnState.BetPlaced && (
+                      <div className="rounded-xl border border-border bg-bg-card p-6 text-center">
+                        <div className="flex items-center justify-center gap-4 sm:gap-8 mb-4">
+                          <PlayingCard
+                            rank={game.currentTurn.cardOne}
+                            suit={deriveSuit(game.currentTurn.cardOne * 7)}
+                            faceUp={true}
+                            size="lg"
+                          />
+                          <div className="flex h-[7.5rem] w-20 items-center justify-center rounded-lg border-2 border-dashed border-gold-primary/50 animate-pulse">
+                            <span className="text-2xl text-gold-primary">?</span>
+                          </div>
+                          <PlayingCard
+                            rank={game.currentTurn.cardTwo}
+                            suit={deriveSuit(game.currentTurn.cardTwo * 13)}
+                            faceUp={true}
+                            size="lg"
+                          />
+                        </div>
+                        <p className="text-sm text-gold-primary animate-pulse">
+                          Drawing third card...
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Card Display Area — only when cards are dealt or resolved */}
+                    {(game.currentTurn.state === TurnState.CardsDealt || game.currentTurn.state === TurnState.Resolved) && (
+                    <div className="rounded-xl border border-border bg-bg-card p-6">
+                      <div className="flex items-center justify-center gap-4 sm:gap-8">
+                        {/* Card One */}
+                        <div className="flex flex-col items-center gap-2">
+                          <PlayingCard
+                            rank={game.currentTurn.cardOne}
+                            suit={deriveSuit(game.currentTurn.cardOne * 7)}
+                            faceUp={true}
+                            size="lg"
+                            animate={true}
+                          />
+                          <span className="text-xs text-text-muted">Card 1</span>
+                        </div>
+
+                        {/* Third Card Zone */}
+                        <div className="flex flex-col items-center gap-2">
+                          {game.currentTurn.cardThree != null ? (
+                            <PlayingCard
+                              rank={game.currentTurn.cardThree}
+                              suit={deriveSuit(game.currentTurn.cardThree * 11)}
+                              faceUp={true}
+                              size="lg"
+                              animate={true}
+                            />
+                          ) : (
+                            <div className="flex h-[7.5rem] w-20 items-center justify-center rounded-lg border-2 border-dashed border-border">
+                              <span className="text-2xl text-text-muted">?</span>
+                            </div>
+                          )}
+                          <span className="text-xs text-text-muted">
+                            {game.currentTurn.cardThree != null
+                              ? "Result"
+                              : "In-Between?"}
+                          </span>
+                        </div>
+
+                        {/* Card Two */}
+                        <div className="flex flex-col items-center gap-2">
+                          <PlayingCard
+                            rank={game.currentTurn.cardTwo}
+                            suit={deriveSuit(game.currentTurn.cardTwo * 13)}
+                            faceUp={true}
+                            size="lg"
+                            animate={true}
+                          />
+                          <span className="text-xs text-text-muted">Card 2</span>
+                        </div>
+                      </div>
+
+                      {/* Outcome overlay */}
+                      {game.currentTurn.state === TurnState.Resolved &&
+                        game.currentTurn.cardThree != null && (
+                          <div className="mt-4 text-center">
+                            <ResultBanner
+                              cardOne={game.currentTurn.cardOne}
+                              cardTwo={game.currentTurn.cardTwo}
+                              cardThree={game.currentTurn.cardThree}
+                            />
+                          </div>
+                        )}
+
+                      {/* Range display */}
+                      {game.currentTurn.state === TurnState.CardsDealt && (
+                        <div className="mt-4 text-center">
+                          <span className="text-sm text-text-muted">
+                            Range:{" "}
+                            <span className="font-mono text-text-primary">
+                              {Math.min(game.currentTurn.cardOne, game.currentTurn.cardTwo)}
+                            </span>
+                            {" — "}
+                            <span className="font-mono text-text-primary">
+                              {Math.max(game.currentTurn.cardOne, game.currentTurn.cardTwo)}
+                            </span>
+                            {game.currentTurn.cardOne === game.currentTurn.cardTwo && (
+                              <span className="ml-2 text-red-light">
+                                (Pair — no in-between possible!)
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    )}
+
+                    {/* Bet UI + Your Winnings — side by side */}
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_260px] lg:items-stretch">
+                      {/* Left — Bet controls / status */}
+                      <div className="rounded-xl border border-gold-primary/30 bg-bg-card p-6 flex flex-col">
+                        {/* Bet Controls (my turn + cards dealt) */}
+                        {game.isMyTurn &&
+                          game.currentTurn.state === TurnState.CardsDealt && (
+                            <>
+                              <h3 className="mb-3 text-sm font-semibold text-gold-primary">
+                                Your Turn — Place Your Bet
+                              </h3>
+                              <BetSlider
+                                maxBet={game.table.pot}
+                                onPlaceBet={game.placeBet}
+                                onSkip={game.skipTurn}
+                                disabled={!connected}
+                                betting={game.betting}
+                              />
+                            </>
+                          )}
+
+                        {/* Not my turn — waiting */}
+                        {!game.isMyTurn &&
+                          game.currentTurn.state === TurnState.CardsDealt && (
+                            <div className="flex flex-1 flex-col items-center justify-center text-center">
+                              <p className="text-sm text-text-muted">
+                                Waiting for{" "}
+                                <span className="text-gold-primary">
+                                  Player {game.table.currentTurnIndex + 1}
+                                </span>{" "}
+                                to place their bet...
+                              </p>
+                            </div>
+                          )}
+
+                        {/* Bet placed — drawing third card */}
+                        {game.currentTurn.state === TurnState.BetPlaced && (
+                          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                            <p className="text-sm font-semibold text-gold-primary">
+                              Bet Placed
+                            </p>
+                            <p className="font-mono text-2xl font-bold text-gold-primary">
+                              {lamportsToSol(Number(game.currentTurn.betAmount))} SOL
+                            </p>
+                            <p className="text-xs text-text-muted animate-pulse">
+                              Drawing third card...
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Waiting for VRF deal */}
+                        {game.currentTurn.state === TurnState.WaitingForCards && (
+                          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                            <p className="text-sm font-semibold text-gold-primary">
+                              New Round
+                            </p>
+                            <p className="text-xs text-text-muted animate-pulse">
+                              Dealing cards...
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Resolved — show result (You won/lost x SOL) + txn hash + deal next */}
+                        {game.currentTurn.state === TurnState.Resolved &&
+                          game.table.state === TableState.Active && (() => {
+                            const turn = game.currentTurn;
+                            const betSol = lamportsToSol(Number(turn.betAmount));
+                            const isMyResolvedTurn =
+                              publicKey != null && turn.player.equals(publicKey);
+                            const cardThree = turn.cardThree;
+                            const won =
+                              cardThree != null &&
+                              isInBetween(turn.cardOne, turn.cardTwo, cardThree);
+                            const post =
+                              cardThree != null &&
+                              hitsPost(turn.cardOne, turn.cardTwo, cardThree);
+                            const lost = !won;
+                            const lostAmountSol =
+                              post ? (Number(turn.betAmount) * 2) / 1e9 : Number(turn.betAmount) / 1e9;
+                            return (
+                              <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+                                <div>
+                                  {isMyResolvedTurn ? (
+                                    <>
+                                      {won ? (
+                                        <p className="font-mono text-2xl font-bold text-green-win">
+                                          You won {betSol} SOL
+                                        </p>
+                                      ) : (
+                                        <p className="font-mono text-2xl font-bold text-red-light">
+                                          You lost {lostAmountSol.toFixed(2)} SOL
+                                          {post ? " (hit the post)" : ""}
+                                        </p>
+                                      )}
+                                      {game.lastBetSignature && (
+                                        <a
+                                          href={getSolscanTxUrl(game.lastBetSignature, CLUSTER)}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="mt-2 inline-block text-xs text-gold-primary underline underline-offset-2 hover:text-gold-light"
+                                        >
+                                          View transaction
+                                        </a>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <p className="text-sm text-text-muted">
+                                      Bet resolved: {betSol} SOL
+                                      {cardThree != null
+                                        ? won
+                                          ? " — won"
+                                          : post
+                                            ? " — lost (hit the post)"
+                                            : " — lost"
+                                        : " — skipped"}
+                                    </p>
+                                  )}
+                                </div>
+                                <button
+                                  onClick={game.dealNext}
+                                  className="rounded-lg bg-gold-primary px-6 py-2.5 font-bold text-bg-dark transition-colors hover:bg-gold-light focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+                                >
+                                  Deal Next Hand
+                                </button>
+                              </div>
+                            );
+                          })()}
+                      </div>
+
+                      {/* Right — Your Winnings */}
+                      <YourWinnings
+                        turnLog={game.turnLog}
+                        buyIn={Number(game.table.buyInAmount)}
+                        currentPlayer={publicKey}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {/* Turn Log */}
+                {game.turnLog.length > 0 && (
+                  <div className="rounded-xl border border-border bg-bg-card p-4">
+                    <h3 className="mb-2 text-sm font-semibold text-text-muted">
+                      Turn History
+                    </h3>
+                    <TurnLog entries={game.turnLog} />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Create Table Modal */}
+      <CreateTableModal
+        open={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        onCreate={handleCreate}
+        creating={lobby.creating}
+      />
+
+      {/* Rules Modal */}
+      <RulesModal
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        title="In-Between Rules"
+      >
+        <div className="space-y-4">
+          <section>
+            <h3 className="mb-1 font-semibold text-gold-primary">How to Play</h3>
+            <p>
+              Players join a table and each pay a buy-in to form a shared pot.
+              Players take turns. On your turn, two cards are dealt face-up. You
+              bet on whether a third card will fall strictly between the two.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-1 font-semibold text-gold-primary">Card Values</h3>
+            <p>
+              Ace = 1, 2–10 = face value, Jack = 11, Queen = 12, King = 13.
+              Suits are irrelevant — only the numeric value matters.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-1 font-semibold text-gold-primary">Outcomes</h3>
+            <ul className="space-y-1 text-text-muted">
+              <li>
+                <span className="text-green-win">In-Between:</span> Third card
+                is strictly between the two boundary cards. You win your bet from
+                the pot.
+              </li>
+              <li>
+                <span className="text-red-light">Outside:</span> Third card is
+                outside the range. You pay your bet into the pot.
+              </li>
+              <li>
+                <span className="text-red-light">Hit the Post:</span> Third card
+                equals either boundary card. You pay{" "}
+                <strong>2x your bet</strong> into the pot!
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="mb-1 font-semibold text-gold-primary">Special Cases</h3>
+            <p>
+              If you get a pair (both boundary cards are the same), there is no
+              possible in-between value — any result is a loss or post. The game
+              ends when the pot reaches zero.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-1 font-semibold text-gold-primary">Fairness</h3>
+            <p>
+              All card draws use MagicBlock VRF (Verifiable Random Function) —
+              provably fair and verifiable on-chain. Table sessions run on
+              Ephemeral Rollups for instant, zero-fee interactions.
+            </p>
+          </section>
+        </div>
+      </RulesModal>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Result banner sub-component
+// ---------------------------------------------------------------------------
+
+function ResultBanner({
+  cardOne,
+  cardTwo,
+  cardThree,
+}: {
+  cardOne: number;
+  cardTwo: number;
+  cardThree: number;
+}) {
+  const lower = Math.min(cardOne, cardTwo);
+  const upper = Math.max(cardOne, cardTwo);
+  const win = cardThree > lower && cardThree < upper;
+  const post = cardThree === cardOne || cardThree === cardTwo;
+
+  if (win) {
+    return (
+      <div className="inline-block rounded-lg bg-green-win/20 px-4 py-2 win-glow">
+        <span className="text-lg font-bold text-green-win">
+          In-Between! You win!
+        </span>
+      </div>
+    );
+  }
+
+  if (post) {
+    return (
+      <div className="inline-block rounded-lg bg-red-primary/20 px-4 py-2 loss-glow">
+        <span className="text-lg font-bold text-red-light">
+          Hit the Post! Double penalty!
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="inline-block rounded-lg bg-red-primary/20 px-4 py-2 loss-glow">
+      <span className="text-lg font-bold text-red-light">
+        Outside — You lose.
+      </span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Your Winnings sidebar
+// ---------------------------------------------------------------------------
+
+function YourWinnings({
+  turnLog,
+  buyIn,
+  currentPlayer,
+}: {
+  turnLog: TurnLogEntry[];
+  buyIn: number;
+  currentPlayer: PublicKey | null;
+}) {
+  const myEntries = currentPlayer
+    ? turnLog.filter((e) => e.player.equals(currentPlayer))
+    : [];
+
+  let netLamports = 0;
+  let wins = 0;
+  let losses = 0;
+
+  for (const entry of myEntries) {
+    const amt = Number(entry.betAmount);
+    switch (entry.outcome) {
+      case "win":
+        netLamports += amt;
+        wins++;
+        break;
+      case "loss":
+        netLamports -= amt;
+        losses++;
+        break;
+      case "post":
+        netLamports -= amt * 2;
+        losses++;
+        break;
+    }
+  }
+
+  const netSol = netLamports / 1e9;
+  const isPositive = netLamports > 0;
+  const isNegative = netLamports < 0;
+  const buyInSol = buyIn / 1e9;
+
+  return (
+    <div className="rounded-xl border border-border bg-bg-card p-5 flex flex-col">
+      <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-text-muted">
+        Your Winnings
+      </h3>
+
+      {/* Net P&L */}
+      <div className="mb-5">
+        <p className="text-xs text-text-muted">Net P&L</p>
+        <p
+          className={`font-mono text-2xl font-bold tabular-nums ${
+            isPositive
+              ? "text-green-win"
+              : isNegative
+                ? "text-red-light"
+                : "text-text-primary"
+          }`}
+        >
+          {isPositive ? "+" : ""}
+          {netSol.toFixed(3)} SOL
+        </p>
+      </div>
+
+      {/* Stats grid */}
+      <div className="grid grid-cols-2 gap-3 mb-5">
+        <div className="rounded-lg bg-bg-surface p-3">
+          <p className="text-[10px] uppercase tracking-wider text-text-muted">Wins</p>
+          <p className="font-mono text-lg font-bold text-green-win">{wins}</p>
+        </div>
+        <div className="rounded-lg bg-bg-surface p-3">
+          <p className="text-[10px] uppercase tracking-wider text-text-muted">Losses</p>
+          <p className="font-mono text-lg font-bold text-red-light">{losses}</p>
+        </div>
+      </div>
+
+      {/* Spacer to push footer down */}
+      <div className="flex-1" />
+
+      {/* Buy-in reminder */}
+      <div className="border-t border-border pt-3">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-text-muted">Buy-in</span>
+          <span className="font-mono text-text-primary">{buyInSol.toFixed(2)} SOL</span>
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-xs">
+          <span className="text-text-muted">Rounds played</span>
+          <span className="font-mono text-text-primary">{myEntries.length}</span>
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-xs">
+          <span className="text-text-muted">Win rate</span>
+          <span className="font-mono text-text-primary">
+            {myEntries.length > 0
+              ? `${Math.round((wins / myEntries.length) * 100)}%`
+              : "—"}
+          </span>
+        </div>
+      </div>
+
+      {/* Empty state */}
+      {myEntries.length === 0 && (
+        <p className="mt-4 text-center text-xs text-text-muted">
+          Place your first bet to start tracking
+        </p>
+      )}
+    </div>
+  );
+}

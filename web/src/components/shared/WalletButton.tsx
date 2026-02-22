@@ -1,0 +1,104 @@
+"use client";
+
+import { useWallet, useConnection } from "@solana/wallet-adapter-react";
+import { useWalletModal } from "@solana/wallet-adapter-react-ui";
+import { LAMPORTS_PER_SOL } from "@solana/web3.js";
+import { useEffect, useState } from "react";
+import { truncatePubkey } from "@/lib/solana";
+
+export function WalletButton() {
+  const { publicKey, disconnect, connected } = useWallet();
+  const { setVisible } = useWalletModal();
+  const { connection } = useConnection();
+  const [balance, setBalance] = useState<number | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
+
+  useEffect(() => {
+    if (!publicKey) {
+      setBalance(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function fetchBalance() {
+      try {
+        const bal = await connection.getBalance(publicKey!);
+        if (!cancelled) setBalance(bal / LAMPORTS_PER_SOL);
+      } catch {
+        if (!cancelled) setBalance(null);
+      }
+    }
+
+    fetchBalance();
+    const id = connection.onAccountChange(publicKey, (info) => {
+      if (!cancelled) setBalance(info.lamports / LAMPORTS_PER_SOL);
+    });
+
+    return () => {
+      cancelled = true;
+      connection.removeAccountChangeListener(id);
+    };
+  }, [publicKey, connection]);
+
+  if (!connected || !publicKey) {
+    return (
+      <button
+        onClick={() => setVisible(true)}
+        className="rounded-lg bg-gold-primary px-4 py-2 text-sm font-semibold text-bg-dark transition-colors hover:bg-gold-light focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+      >
+        Connect Wallet
+      </button>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setShowMenu(!showMenu)}
+        aria-label="Wallet menu"
+        aria-expanded={showMenu}
+        aria-haspopup="true"
+        className="flex items-center gap-2 rounded-lg border border-border bg-bg-card px-3 py-2 text-sm transition-colors hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+      >
+        <span className="text-gold-primary">
+          {balance !== null ? `${balance.toFixed(2)} SOL` : "..."}
+        </span>
+        <span className="text-text-muted">
+          {truncatePubkey(publicKey.toBase58())}
+        </span>
+      </button>
+
+      {showMenu && (
+        <>
+          <div
+            className="fixed inset-0 z-10"
+            onClick={() => setShowMenu(false)}
+          />
+          <div role="menu" aria-label="Wallet options" className="absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-border bg-bg-card p-2 shadow-lg">
+            <button
+              role="menuitem"
+              onClick={() => {
+                navigator.clipboard.writeText(publicKey.toBase58());
+                setShowMenu(false);
+              }}
+              className="w-full rounded-md px-3 py-2 text-left text-sm text-text-primary transition-colors hover:bg-bg-surface focus-visible:ring-2 focus-visible:ring-gold-primary"
+            >
+              Copy Address
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                disconnect();
+                setShowMenu(false);
+              }}
+              className="w-full rounded-md px-3 py-2 text-left text-sm text-red-light transition-colors hover:bg-bg-surface focus-visible:ring-2 focus-visible:ring-gold-primary"
+            >
+              Disconnect
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
