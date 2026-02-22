@@ -23,22 +23,31 @@ In the project’s **Settings → Environment Variables**, add (for **Production
 | `NEXT_PUBLIC_IN_BETWEEN_PROGRAM_ID` | (Optional) In-Between program ID after deployment |
 | `NEXT_PUBLIC_LOTTERY_PROGRAM_ID` | (Optional) Lottery program ID after deployment |
 | `NEXT_PUBLIC_BACCARAT_PROGRAM_ID` | (Optional) Baccarat program ID after deployment |
-| `CRON_SECRET` | Secret for cron auth; generate with `openssl rand -hex 32` |
+| `CRON_SECRET` | Secret for cron auth (used by cron-job.org); generate with `openssl rand -hex 32` |
+| `LOTTERY_CRON_PAYER_SECRET` | (For lottery cron) Keypair JSON array that pays for `trigger_draw`; must hold some SOL |
 
-Copy from `web/.env.example` and fill in real values. For the lottery cron, set **`CRON_SECRET`**; Vercel will send it when invoking the cron route.
+Copy from `web/.env.example` and fill in real values.
 
 ### 3. Deploy
 
 Click **Deploy**. Vercel will build from `web` and deploy.
 
-### 4. Lottery cron (optional)
+### 4. Lottery draw cron (optional) — cron-job.org
 
-The lottery draw keeper runs every 5 minutes via Vercel Cron. Config is in `web/vercel.json`:
+The lottery draw keeper calls your API every 5 minutes so that when draw time has passed, the current draw is triggered and the next draw is initialized. Use [cron-job.org](https://cron-job.org/en/) (free, no Vercel Pro required):
 
-- Path: `/api/cron/lottery-draw`
-- Schedule: `*/5 * * * *` (every 5 minutes)
+1. Sign up at [cron-job.org](https://cron-job.org/en/).
+2. Create a new cron job:
+   - **Title:** e.g. `Lottery draw keeper`
+   - **URL:** `https://<your-vercel-domain>/api/cron/lottery-draw` (your Production URL + `/api/cron/lottery-draw`)
+   - **Request Method:** `POST`
+   - **Request Headers:** add one header:
+     - **Name:** `Authorization`  
+     - **Value:** `Bearer <your-CRON_SECRET>`
+   - **Schedule:** every 5 minutes (e.g. “Every 5 minutes” or custom `*/5 * * * *` if supported).
+3. Save and enable the job. Optionally use “Test run” to verify the request (you should get 200 with `"status":"triggered"` or `"status":"too_early"` / `"no_draw"`).
 
-Cron runs only on **Production** and uses the same `CRON_SECRET` you set above. No extra env var is required if `CRON_SECRET` is set.
+Required on Vercel for the cron to succeed: `CRON_SECRET` and `LOTTERY_CRON_PAYER_SECRET` (keypair that pays for the Solana transaction). The route uses `CRON_SECRET` or `LOTTERY_DRAW_CRON_SECRET` for the `Authorization: Bearer` check.
 
 ### 5. CLI deploy (alternative)
 

@@ -329,7 +329,7 @@ fn derive_lottery_numbers(randomness: [u8; 32]) -> [u8; 7] {
 
 ### 3.6 Daily Crank
 
-A Next.js API route `/api/cron/lottery-draw` calls `trigger_draw` daily at a fixed time (e.g. 21:30 SGT). This route should be triggered by a cron service (Vercel Cron, or an external keeper). The instruction is permissionless on-chain — if the cron fails, any user can trigger it manually from the UI.
+A Next.js API route `/api/cron/lottery-draw` calls `trigger_draw` when draw time has passed (e.g. every 5 minutes). This route is triggered by an external cron such as [cron-job.org](https://cron-job.org/en/) (POST with `Authorization: Bearer <CRON_SECRET>`). The instruction is permissionless on-chain — if the cron fails, any user can trigger it manually from the UI.
 
 ### 3.7 Frontend: `/games/lottery`
 

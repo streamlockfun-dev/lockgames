@@ -14,7 +14,7 @@ import {
 } from "@/constants";
 import { deriveDrawStatePda, derivePoolVaultPda, parseDrawState, DrawPhase } from "@/idl/lottery";
 
-// Vercel sends CRON_SECRET; you can also use LOTTERY_DRAW_CRON_SECRET for manual/custom callers
+// cron-job.org or other callers send Authorization: Bearer <secret>
 const CRON_SECRET =
   process.env.CRON_SECRET || process.env.LOTTERY_DRAW_CRON_SECRET;
 
@@ -22,12 +22,12 @@ const CRON_SECRET =
  * POST /api/cron/lottery-draw
  *
  * Keeper endpoint that calls `trigger_draw` when the draw timestamp has passed.
- * Runs every 5 minutes. Protected by CRON_SECRET (Vercel) or LOTTERY_DRAW_CRON_SECRET. The
- * on-chain instruction is permissionless, so any user can also trigger it from
- * the UI if the cron fails.
+ * Configure an external cron (e.g. cron-job.org) to POST every 5 minutes with
+ * Authorization: Bearer <CRON_SECRET>. The on-chain instruction is permissionless,
+ * so any user can also trigger it from the UI if the cron fails.
  */
 export async function POST(request: Request) {
-  // Authenticate (Vercel Cron sends Authorization: Bearer <CRON_SECRET>)
+  // Authenticate (cron-job.org sends Authorization: Bearer <CRON_SECRET>)
   const authHeader = request.headers.get("authorization");
   if (!CRON_SECRET || authHeader !== `Bearer ${CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

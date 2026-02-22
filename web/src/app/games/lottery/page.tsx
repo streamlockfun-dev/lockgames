@@ -442,7 +442,6 @@ export default function LotteryPage() {
                           }
                           onClaim={() => claimPrize(ticket)}
                           claiming={claiming}
-                          showDrawId
                         />
                       );
                     })}

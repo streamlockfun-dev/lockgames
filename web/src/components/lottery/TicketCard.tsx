@@ -9,7 +9,6 @@ interface TicketCardProps {
   winningNumbers?: number[] | null; // 7 numbers if draw complete
   onClaim?: () => void;
   claiming?: boolean;
-  showDrawId?: boolean;
   prizePoolLamports?: number;
 }
 
@@ -53,7 +52,6 @@ export function TicketCard({
   winningNumbers,
   onClaim,
   claiming,
-  showDrawId,
   prizePoolLamports,
 }: TicketCardProps) {
   const hasResults = winningNumbers && winningNumbers.length === 7;
@@ -78,25 +76,23 @@ export function TicketCard({
             : "border-border bg-bg-surface"
       }`}
     >
-      {/* Header row: Draw ID + Status badge (archived tickets) */}
-      {showDrawId && (
-        <div className="mb-2 flex items-center justify-between">
-          <p className="font-mono text-xs text-text-muted">
-            Draw #{ticket.drawId.toString()}
-          </p>
-          {hasResults && (
-            <span
-              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                isWinner
-                  ? "bg-gold-primary/20 text-gold-primary"
-                  : "bg-white/5 text-text-muted"
-              }`}
-            >
-              {isWinner ? "Won" : "No Prize"}
-            </span>
-          )}
-        </div>
-      )}
+      {/* Header row: Draw number + Status badge when results available */}
+      <div className="mb-2 flex items-center justify-between">
+        <p className="font-mono text-xs text-text-muted">
+          Draw #{ticket.drawId.toString()}
+        </p>
+        {hasResults && (
+          <span
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+              isWinner
+                ? "bg-gold-primary/20 text-gold-primary"
+                : "bg-white/5 text-text-muted"
+            }`}
+          >
+            {isWinner ? "Won" : "No Prize"}
+          </span>
+        )}
+      </div>
 
       {/* Numbers + Prize info */}
       <div className="flex items-center justify-between gap-2">
