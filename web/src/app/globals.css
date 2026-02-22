@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* CNY Red & Gold Festive Palette */
-  --color-red-primary: #C0392B;
-  --color-red-light: #E74C3C;
-  --color-red-dark: #962D22;
-  --color-gold-primary: #D4AF37;
-  --color-gold-light: #F1C40F;
-  --color-gold-dark: #A38829;
+  /* Lunar New Year — Minimalist Professional */
+  --color-red-primary: #C41E3A;
+  --color-red-light: #E63950;
+  --color-red-dark: #8C1528;
+  --color-gold-primary: #CFB53B;
+  --color-gold-light: #E5C94B;
+  --color-gold-dark: #A08C2E;
   --color-bg-dark: #0D0D0D;
   --color-bg-card: #1A1A1A;
   --color-bg-surface: #242424;
@@ -83,8 +83,8 @@ body {
 }
 
 @keyframes loss-flash {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.4); }
-  50% { box-shadow: 0 0 20px 10px rgba(231, 76, 60, 0.2); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(230, 57, 80, 0.4); }
+  50% { box-shadow: 0 0 20px 10px rgba(230, 57, 80, 0.2); }
 }
 
 .win-glow {
@@ -163,7 +163,7 @@ body {
   background: var(--color-gold-primary);
   cursor: pointer;
   border: 2px solid var(--color-bg-dark);
-  box-shadow: 0 0 6px rgba(212, 175, 55, 0.4);
+  box-shadow: 0 0 6px rgba(207, 181, 59, 0.4);
   transition: transform 0.15s;
   margin-top: -10px; /* (4px track - 24px thumb) / 2 */
 }
@@ -191,7 +191,7 @@ body {
   background: var(--color-gold-primary);
   cursor: pointer;
   border: 2px solid var(--color-bg-dark);
-  box-shadow: 0 0 6px rgba(212, 175, 55, 0.4);
+  box-shadow: 0 0 6px rgba(207, 181, 59, 0.4);
 }
 
 .bet-slider:disabled {
@@ -225,10 +225,10 @@ body {
 /* Baccarat: pulsing gold glow for natural hands */
 @keyframes natural-glow {
   0%, 100% {
-    box-shadow: 0 0 8px 2px rgba(212, 175, 55, 0.3);
+    box-shadow: 0 0 8px 2px rgba(207, 181, 59, 0.3);
   }
   50% {
-    box-shadow: 0 0 20px 8px rgba(212, 175, 55, 0.5);
+    box-shadow: 0 0 20px 8px rgba(207, 181, 59, 0.5);
   }
 }
 
@@ -239,13 +239,13 @@ body {
 /* Baccarat: sparkle for pair detection */
 @keyframes pair-sparkle {
   0%, 100% {
-    box-shadow: 0 0 4px 1px rgba(241, 196, 15, 0.2);
+    box-shadow: 0 0 4px 1px rgba(229, 201, 75, 0.2);
   }
   25% {
-    box-shadow: 0 0 12px 4px rgba(241, 196, 15, 0.5);
+    box-shadow: 0 0 12px 4px rgba(229, 201, 75, 0.5);
   }
   75% {
-    box-shadow: 0 0 8px 3px rgba(241, 196, 15, 0.3);
+    box-shadow: 0 0 8px 3px rgba(229, 201, 75, 0.3);
   }
 }
 

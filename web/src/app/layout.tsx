@@ -55,13 +55,13 @@ export default function RootLayout({
               },
               success: {
                 iconTheme: {
-                  primary: "#D4AF37",
+                  primary: "#CFB53B",
                   secondary: "#1A1A1A",
                 },
               },
               error: {
                 iconTheme: {
-                  primary: "#E74C3C",
+                  primary: "#E63950",
                   secondary: "#1A1A1A",
                 },
               },

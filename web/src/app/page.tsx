@@ -86,7 +86,7 @@ export default function LobbyPage() {
 
       {/* Footer */}
       <footer className="border-t border-border py-6 text-center text-xs text-text-muted">
-        Built on Solana&nbsp;&middot;&nbsp;Powered by MagicBlock
+        Built by 0xHao_&nbsp;&middot;&nbsp;Powered by MagicBlock
       </footer>
     </div>
   );

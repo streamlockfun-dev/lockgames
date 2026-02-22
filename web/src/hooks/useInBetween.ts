@@ -378,6 +378,9 @@ export function useInBetweenTable(tableId: bigint | null) {
   /** Synchronous guard so double-clicks on Place Bet / Skip / Deal Next are ignored before re-render */
   const actionInProgressRef = useRef(false);
 
+  /** Stores the user's pair direction choice so fetchState can determine the correct outcome */
+  const pairDirectionRef = useRef<"up" | "down" | null>(null);
+
   const isProgramDeployed = !IN_BETWEEN_PROGRAM_ID.equals(PublicKey.default);
 
   // Fetch table + turn state (pure data fetch, no subscriptions)
@@ -480,9 +483,26 @@ export function useInBetweenTable(tableId: bigint | null) {
           )
         ) {
           const c3 = currentTurn.cardThree;
-          const won = isInBetween(currentTurn.cardOne, currentTurn.cardTwo, c3);
-          const post = hitsPost(currentTurn.cardOne, currentTurn.cardTwo, c3);
-          const outcome: TurnOutcome = won ? "win" : post ? "post" : "loss";
+          let outcome: TurnOutcome;
+          if (isPair(currentTurn.cardOne, currentTurn.cardTwo)) {
+            const dir = pairDirectionRef.current;
+            if (c3 === currentTurn.cardOne) {
+              outcome = "post";
+            } else if (
+              (dir === "up" && c3 > currentTurn.cardOne) ||
+              (dir === "down" && c3 < currentTurn.cardOne)
+            ) {
+              outcome = "win";
+            } else {
+              outcome = "loss";
+            }
+            // Clear the stored direction after use
+            pairDirectionRef.current = null;
+          } else {
+            const won = isInBetween(currentTurn.cardOne, currentTurn.cardTwo, c3);
+            const post = hitsPost(currentTurn.cardOne, currentTurn.cardTwo, c3);
+            outcome = won ? "win" : post ? "post" : "loss";
+          }
 
           const entry: TurnLogEntry = {
             player: currentTurn.player,
@@ -546,6 +566,9 @@ export function useInBetweenTable(tableId: bigint | null) {
       }
       if (actionInProgressRef.current) return;
       actionInProgressRef.current = true;
+
+      // Store direction for pair bets so fetchState can determine the correct outcome
+      pairDirectionRef.current = direction ?? null;
 
       setState((s) => ({ ...s, betting: true }));
 
