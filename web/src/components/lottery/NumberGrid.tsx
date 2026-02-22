@@ -39,7 +39,7 @@ export function NumberGrid({
             selected.length >= LOTTERY_NUMBERS_COUNT && !isSelected;
 
           let classes =
-            "flex h-9 w-9 items-center justify-center rounded-lg text-sm font-semibold transition-[background-color,color,transform,box-shadow] sm:h-10 sm:w-10 sm:text-base focus-visible:ring-2 focus-visible:ring-gold-primary";
+            "flex aspect-square items-center justify-center rounded-lg text-xs font-semibold transition-[background-color,color,transform,box-shadow] sm:text-sm md:text-base focus-visible:ring-2 focus-visible:ring-gold-primary";
 
           if (isWinningMain) {
             classes +=

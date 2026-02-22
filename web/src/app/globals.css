@@ -53,6 +53,7 @@ body {
 
 .card-back {
   transform: rotateY(180deg);
+  backface-visibility: hidden;
 }
 
 /* Gold shimmer for highlights */
@@ -136,7 +137,7 @@ body {
 .bet-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 18px; /* match thumb so it's vertically centered */
+  height: 24px; /* match thumb so it's vertically centered */
   background: transparent;
   outline: none;
 }
@@ -156,15 +157,15 @@ body {
 .bet-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--color-gold-primary);
   cursor: pointer;
   border: 2px solid var(--color-bg-dark);
   box-shadow: 0 0 6px rgba(212, 175, 55, 0.4);
   transition: transform 0.15s;
-  margin-top: -7px; /* (4px track - 18px thumb) / 2 */
+  margin-top: -10px; /* (4px track - 24px thumb) / 2 */
 }
 
 .bet-slider::-webkit-slider-thumb:hover {
@@ -184,8 +185,8 @@ body {
 }
 
 .bet-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--color-gold-primary);
   cursor: pointer;
@@ -200,6 +201,62 @@ body {
 .bet-slider:disabled::-webkit-slider-thumb {
   cursor: not-allowed;
 }
+
+/* Baccarat: score badge pop-in */
+@keyframes score-reveal {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.score-reveal {
+  animation: score-reveal 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* Baccarat: pulsing gold glow for natural hands */
+@keyframes natural-glow {
+  0%, 100% {
+    box-shadow: 0 0 8px 2px rgba(212, 175, 55, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 20px 8px rgba(212, 175, 55, 0.5);
+  }
+}
+
+.natural-glow {
+  animation: natural-glow 1.5s ease-in-out infinite;
+}
+
+/* Baccarat: sparkle for pair detection */
+@keyframes pair-sparkle {
+  0%, 100% {
+    box-shadow: 0 0 4px 1px rgba(241, 196, 15, 0.2);
+  }
+  25% {
+    box-shadow: 0 0 12px 4px rgba(241, 196, 15, 0.5);
+  }
+  75% {
+    box-shadow: 0 0 8px 3px rgba(241, 196, 15, 0.3);
+  }
+}
+
+.pair-sparkle {
+  animation: pair-sparkle 1s ease-in-out 3;
+}
+
+/* Baccarat: bead road result circles */
+.bead-player { background-color: #3B82F6; }
+.bead-banker { background-color: #EF4444; }
+.bead-tie { background-color: #22C55E; }
 
 /* Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
@@ -218,6 +275,20 @@ body {
 
   .win-glow,
   .loss-glow {
+    animation: none;
+  }
+
+  .score-reveal {
+    animation: none;
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .natural-glow {
+    animation: none;
+  }
+
+  .pair-sparkle {
     animation: none;
   }
 

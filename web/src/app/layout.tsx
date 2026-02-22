@@ -46,7 +46,7 @@ export default function RootLayout({
         <WalletProvider>
           {children}
           <Toaster
-            position="bottom-right"
+            position="bottom-center"
             toastOptions={{
               style: {
                 background: "#1A1A1A",

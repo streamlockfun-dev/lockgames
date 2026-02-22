@@ -11,8 +11,8 @@ interface PotDisplayProps {
 
 const SIZE_CLASSES = {
   sm: "text-lg",
-  md: "text-2xl",
-  lg: "text-4xl",
+  md: "text-xl sm:text-2xl",
+  lg: "text-2xl sm:text-4xl",
 };
 
 export function PotDisplay({

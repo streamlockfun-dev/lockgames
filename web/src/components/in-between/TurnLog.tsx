@@ -48,17 +48,17 @@ export function TurnLog({ entries }: TurnLogProps) {
         return (
           <div
             key={i}
-            className="flex items-center justify-between rounded border border-border/50 bg-bg-dark/50 px-3 py-1.5 text-xs"
+            className="flex flex-col gap-1 rounded border border-border/50 bg-bg-dark/50 px-3 py-1.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-2"
           >
-            <div className="flex items-center gap-2">
-              <span className="text-text-muted">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="shrink-0 text-text-muted">
                 {truncatePubkey(entry.player.toBase58())}
               </span>
-              <span className="font-mono text-text-primary">
+              <span className="truncate font-mono text-text-primary">
                 [{RANK_NAMES[lower]}] — <strong>{c3}</strong> — [{RANK_NAMES[upper]}]
               </span>
             </div>
-            <span className={`font-medium ${outcomeColor}`}>
+            <span className={`shrink-0 font-medium ${outcomeColor}`}>
               {outcomeLabel}
             </span>
           </div>

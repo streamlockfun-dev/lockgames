@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import {
   PublicKey,
@@ -30,7 +31,7 @@ import {
   parseTable,
   parseTurn,
 } from "@/idl/in_between";
-import { isInBetween, hitsPost } from "@/lib/cardUtils";
+import { isInBetween, hitsPost, isPair } from "@/lib/cardUtils";
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
 
 // ---------------------------------------------------------------------------
@@ -352,6 +353,8 @@ export interface ActiveTableState {
   turnLog: TurnLogEntry[];
   loading: boolean;
   betting: boolean;
+  /** True while deal_next tx is in progress; prevents double-clicks on Deal Next Hand */
+  dealing: boolean;
   isMyTurn: boolean;
   /** Signature of the last bet/skip tx by this user (for showing on resolved screen) */
   lastBetSignature: string | null;
@@ -367,9 +370,13 @@ export function useInBetweenTable(tableId: bigint | null) {
     turnLog: [],
     loading: true,
     betting: false,
+    dealing: false,
     isMyTurn: false,
     lastBetSignature: null,
   });
+
+  /** Synchronous guard so double-clicks on Place Bet / Skip / Deal Next are ignored before re-render */
+  const actionInProgressRef = useRef(false);
 
   const isProgramDeployed = !IN_BETWEEN_PROGRAM_ID.equals(PublicKey.default);
 
@@ -393,8 +400,7 @@ export function useInBetweenTable(tableId: bigint | null) {
       };
 
       const cardOne = Math.floor(Math.random() * 13) + 1;
-      let cardTwo = Math.floor(Math.random() * 13) + 1;
-      while (cardTwo === cardOne) cardTwo = Math.floor(Math.random() * 13) + 1;
+      const cardTwo = Math.floor(Math.random() * 13) + 1;
 
       const mockTurn: Turn = {
         tableId,
@@ -417,6 +423,7 @@ export function useInBetweenTable(tableId: bigint | null) {
         turnLog: [],
         loading: false,
         betting: false,
+        dealing: false,
         isMyTurn,
         lastBetSignature: null,
       });
@@ -524,7 +531,7 @@ export function useInBetweenTable(tableId: bigint | null) {
 
   // Place bet
   const placeBet = useCallback(
-    async (betLamports: bigint) => {
+    async (betLamports: bigint, direction?: "up" | "down") => {
       if (!publicKey || !connected || !tableId) {
         showTxError(new Error("Wallet not connected"));
         return;
@@ -537,6 +544,8 @@ export function useInBetweenTable(tableId: bigint | null) {
         showTxError(new Error("Bet cannot exceed pot"));
         return;
       }
+      if (actionInProgressRef.current) return;
+      actionInProgressRef.current = true;
 
       setState((s) => ({ ...s, betting: true }));
 
@@ -547,20 +556,37 @@ export function useInBetweenTable(tableId: bigint | null) {
           const cardThree = Math.floor(Math.random() * 13) + 1;
           const c1 = state.currentTurn!.cardOne;
           const c2 = state.currentTurn!.cardTwo;
-          const won = isInBetween(c1, c2, cardThree);
-          const post = hitsPost(c1, c2, cardThree);
 
           let outcome: TurnOutcome;
           let potDelta: bigint;
-          if (won) {
-            outcome = "win";
-            potDelta = -betLamports;
-          } else if (post) {
-            outcome = "post";
-            potDelta = betLamports * BigInt(2);
+          if (isPair(c1, c2)) {
+            console.log("[In-Between] Pair branch:", { c1, c2, cardThree, direction });
+            if (cardThree === c1) {
+              outcome = "post";
+              potDelta = betLamports * BigInt(2);
+            } else if (
+              (direction === "up" && cardThree > c1) ||
+              (direction === "down" && cardThree < c1)
+            ) {
+              outcome = "win";
+              potDelta = -betLamports;
+            } else {
+              outcome = "loss";
+              potDelta = betLamports;
+            }
           } else {
-            outcome = "loss";
-            potDelta = betLamports;
+            const won = isInBetween(c1, c2, cardThree);
+            const post = hitsPost(c1, c2, cardThree);
+            if (won) {
+              outcome = "win";
+              potDelta = -betLamports;
+            } else if (post) {
+              outcome = "post";
+              potDelta = betLamports * BigInt(2);
+            } else {
+              outcome = "loss";
+              potDelta = betLamports;
+            }
           }
 
           const logEntry: TurnLogEntry = {
@@ -602,15 +628,14 @@ export function useInBetweenTable(tableId: bigint | null) {
 
           showTxSuccess(
             mockSig,
-            won ? "You win!" : post ? "Hit the post! Double penalty." : "You lose."
+            outcome === "win" ? "You win!" : outcome === "post" ? "Hit the post! Double penalty." : "You lose."
           );
 
           setTimeout(() => {
             setState((s) => {
               if (!s.table || s.table.state === TableState.Finished) return s;
               const nc1 = Math.floor(Math.random() * 13) + 1;
-              let nc2 = Math.floor(Math.random() * 13) + 1;
-              while (nc2 === nc1) nc2 = Math.floor(Math.random() * 13) + 1;
+              const nc2 = Math.floor(Math.random() * 13) + 1;
 
               return {
                 ...s,
@@ -672,6 +697,7 @@ export function useInBetweenTable(tableId: bigint | null) {
       } catch (err) {
         showTxError(err);
       } finally {
+        actionInProgressRef.current = false;
         setState((s) => ({ ...s, betting: false }));
       }
     },
@@ -693,9 +719,16 @@ export function useInBetweenTable(tableId: bigint | null) {
   const dealNext = useCallback(
     async () => {
       if (!publicKey || !connected || !tableId) return;
+      if (actionInProgressRef.current) return;
+      actionInProgressRef.current = true;
+      flushSync(() => setState((s) => ({ ...s, dealing: true })));
 
       try {
-        if (!isProgramDeployed) return; // mock mode auto-advances
+        if (!isProgramDeployed) {
+          actionInProgressRef.current = false;
+          setState((s) => ({ ...s, dealing: false }));
+          return; // mock mode auto-advances
+        }
 
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
@@ -726,6 +759,9 @@ export function useInBetweenTable(tableId: bigint | null) {
         await fetchState();
       } catch (err) {
         showTxError(err);
+      } finally {
+        actionInProgressRef.current = false;
+        setState((s) => ({ ...s, dealing: false }));
       }
     },
     [publicKey, connected, connection, sendTransaction, tableId, isProgramDeployed, fetchState]
@@ -742,6 +778,8 @@ export function useInBetweenTable(tableId: bigint | null) {
         showTxError(new Error("Not your turn"));
         return;
       }
+      if (actionInProgressRef.current) return;
+      actionInProgressRef.current = true;
 
       setState((s) => ({ ...s, betting: true }));
 
@@ -794,8 +832,7 @@ export function useInBetweenTable(tableId: bigint | null) {
             setState((s) => {
               if (!s.table || s.table.state === TableState.Finished) return s;
               const nc1 = Math.floor(Math.random() * 13) + 1;
-              let nc2 = Math.floor(Math.random() * 13) + 1;
-              while (nc2 === nc1) nc2 = Math.floor(Math.random() * 13) + 1;
+              const nc2 = Math.floor(Math.random() * 13) + 1;
 
               return {
                 ...s,
@@ -853,6 +890,7 @@ export function useInBetweenTable(tableId: bigint | null) {
       } catch (err) {
         showTxError(err);
       } finally {
+        actionInProgressRef.current = false;
         setState((s) => ({ ...s, betting: false }));
       }
     },

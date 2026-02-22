@@ -61,6 +61,15 @@ export function deriveTicketPda(
   );
 }
 
+export function derivePoolVaultPda(
+  programId: PublicKey
+): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("pool")],
+    programId
+  );
+}
+
 export function deriveTreasuryPda(
   programId: PublicKey
 ): [PublicKey, number] {

@@ -109,7 +109,7 @@ export function CreateTableModal({
             <label className="mb-1 block text-sm text-text-muted">
               Max Players
             </label>
-            <div role="radiogroup" aria-label="Max players" className="flex gap-2">
+            <div role="radiogroup" aria-label="Max players" className="flex flex-wrap gap-2">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <button
                   key={n}

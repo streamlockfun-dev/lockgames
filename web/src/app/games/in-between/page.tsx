@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -18,7 +18,7 @@ import { CreateTableModal } from "@/components/in-between/CreateTableModal";
 import { useInBetweenLobby, useInBetweenTable } from "@/hooks/useInBetween";
 import { TableState, TurnState, type TurnLogEntry } from "@/idl/in_between";
 import { PublicKey } from "@solana/web3.js";
-import { isInBetween, hitsPost } from "@/lib/cardUtils";
+import { hitsPost } from "@/lib/cardUtils";
 import { getSolscanTxUrl } from "@/lib/solana";
 import { CLUSTER } from "@/constants";
 
@@ -79,6 +79,15 @@ function InBetweenContent() {
 
   const lobby = useInBetweenLobby();
   const game = useInBetweenTable(view === "table" ? activeTableId : null);
+  const lastBetRef = useRef<number | null>(null);
+
+  const handlePlaceBet = useCallback(
+    (amount: bigint, direction?: "up" | "down") => {
+      lastBetRef.current = Number(amount);
+      game.placeBet(amount, direction);
+    },
+    [game.placeBet]
+  );
 
   const navigateToTable = useCallback(
     (tableId: bigint) => {
@@ -153,12 +162,13 @@ function InBetweenContent() {
               In-Between
             </h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={() => setRulesOpen(true)}
-              className="rounded-lg border border-gold-primary/60 bg-gold-primary/10 px-3 py-1.5 text-sm font-semibold text-gold-primary transition-colors hover:bg-gold-primary/20 hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+              className="rounded-lg border border-gold-primary/60 bg-gold-primary/10 px-2 py-1.5 text-xs font-semibold text-gold-primary transition-colors hover:bg-gold-primary/20 hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark sm:px-3 sm:text-sm"
             >
-              How to Play
+              <span className="hidden sm:inline">How to Play</span>
+              <span className="sm:hidden">Rules</span>
             </button>
             <WalletButton />
           </div>
@@ -300,8 +310,8 @@ function InBetweenContent() {
                       <div className="rounded-xl border border-border bg-bg-card p-6 text-center">
                         <div className="flex items-center justify-center gap-4 sm:gap-8 mb-4">
                           <PlayingCard rank={1} suit="spades" faceUp={false} size="lg" />
-                          <div className="flex h-[7.5rem] w-20 items-center justify-center rounded-lg border-2 border-dashed border-border">
-                            <span className="text-2xl text-text-muted">?</span>
+                          <div className="flex h-[5.25rem] w-14 items-center justify-center rounded-lg border-2 border-dashed border-border sm:h-[7.5rem] sm:w-20">
+                            <span className="text-xl text-text-muted sm:text-2xl">?</span>
                           </div>
                           <PlayingCard rank={1} suit="spades" faceUp={false} size="lg" />
                         </div>
@@ -321,8 +331,8 @@ function InBetweenContent() {
                             faceUp={true}
                             size="lg"
                           />
-                          <div className="flex h-[7.5rem] w-20 items-center justify-center rounded-lg border-2 border-dashed border-gold-primary/50 animate-pulse">
-                            <span className="text-2xl text-gold-primary">?</span>
+                          <div className="flex h-[5.25rem] w-14 items-center justify-center rounded-lg border-2 border-dashed border-gold-primary/50 animate-pulse sm:h-[7.5rem] sm:w-20">
+                            <span className="text-xl text-gold-primary sm:text-2xl">?</span>
                           </div>
                           <PlayingCard
                             rank={game.currentTurn.cardTwo}
@@ -364,8 +374,8 @@ function InBetweenContent() {
                               animate={true}
                             />
                           ) : (
-                            <div className="flex h-[7.5rem] w-20 items-center justify-center rounded-lg border-2 border-dashed border-border">
-                              <span className="text-2xl text-text-muted">?</span>
+                            <div className="flex h-[5.25rem] w-14 items-center justify-center rounded-lg border-2 border-dashed border-border sm:h-[7.5rem] sm:w-20">
+                              <span className="text-xl text-text-muted sm:text-2xl">?</span>
                             </div>
                           )}
                           <span className="text-xs text-text-muted">
@@ -396,6 +406,7 @@ function InBetweenContent() {
                               cardOne={game.currentTurn.cardOne}
                               cardTwo={game.currentTurn.cardTwo}
                               cardThree={game.currentTurn.cardThree}
+                              outcome={game.turnLog[0]?.outcome ?? undefined}
                             />
                           </div>
                         )}
@@ -413,8 +424,8 @@ function InBetweenContent() {
                               {Math.max(game.currentTurn.cardOne, game.currentTurn.cardTwo)}
                             </span>
                             {game.currentTurn.cardOne === game.currentTurn.cardTwo && (
-                              <span className="ml-2 text-red-light">
-                                (Pair — no in-between possible!)
+                              <span className="ml-2 text-gold-primary">
+                                (Pair — bet Up or Down!)
                               </span>
                             )}
                           </span>
@@ -432,14 +443,18 @@ function InBetweenContent() {
                           game.currentTurn.state === TurnState.CardsDealt && (
                             <>
                               <h3 className="mb-3 text-sm font-semibold text-gold-primary">
-                                Your Turn — Place Your Bet
+                                {game.currentTurn.cardOne === game.currentTurn.cardTwo
+                                  ? "Your Turn — Up or Down?"
+                                  : "Your Turn — Place Your Bet"}
                               </h3>
                               <BetSlider
                                 maxBet={game.table.pot}
-                                onPlaceBet={game.placeBet}
+                                onPlaceBet={handlePlaceBet}
                                 onSkip={game.skipTurn}
                                 disabled={!connected}
                                 betting={game.betting}
+                                isPair={game.currentTurn.cardOne === game.currentTurn.cardTwo}
+                                initialBet={lastBetRef.current ?? undefined}
                               />
                             </>
                           )}
@@ -493,12 +508,13 @@ function InBetweenContent() {
                             const isMyResolvedTurn =
                               publicKey != null && turn.player.equals(publicKey);
                             const cardThree = turn.cardThree;
-                            const won =
-                              cardThree != null &&
-                              isInBetween(turn.cardOne, turn.cardTwo, cardThree);
                             const post =
                               cardThree != null &&
                               hitsPost(turn.cardOne, turn.cardTwo, cardThree);
+                            // For resolved turns, check the turn log for the actual outcome
+                            // (pair wins are determined by direction in the hook, not by card positions)
+                            const latestLog = game.turnLog[0];
+                            const won = latestLog?.outcome === "win";
                             const lost = !won;
                             const lostAmountSol =
                               post ? (Number(turn.betAmount) * 2) / 1e9 : Number(turn.betAmount) / 1e9;
@@ -543,9 +559,10 @@ function InBetweenContent() {
                                 </div>
                                 <button
                                   onClick={game.dealNext}
-                                  className="rounded-lg bg-gold-primary px-6 py-2.5 font-bold text-bg-dark transition-colors hover:bg-gold-light focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+                                  disabled={game.dealing}
+                                  className="rounded-lg bg-gold-primary px-6 py-2.5 font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50 disabled:pointer-events-none focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
                                 >
-                                  Deal Next Hand
+                                  {game.dealing ? "Dealing..." : "Deal Next Hand"}
                                 </button>
                               </div>
                             );
@@ -632,9 +649,12 @@ function InBetweenContent() {
           <section>
             <h3 className="mb-1 font-semibold text-gold-primary">Special Cases</h3>
             <p>
-              If you get a pair (both boundary cards are the same), there is no
-              possible in-between value — any result is a loss or post. The game
-              ends when the pot reaches zero.
+              If you get a pair (both boundary cards are the same), you bet on
+              whether the third card will be <strong>higher (Up)</strong> or{" "}
+              <strong>lower (Down)</strong> than the pair value. If the third
+              card matches the pair value, it counts as a post — you pay{" "}
+              <strong>2x your bet</strong> into the pot. The game ends when the
+              pot reaches zero.
             </p>
           </section>
 
@@ -660,15 +680,47 @@ function ResultBanner({
   cardOne,
   cardTwo,
   cardThree,
+  outcome,
 }: {
   cardOne: number;
   cardTwo: number;
   cardThree: number;
+  outcome?: "win" | "loss" | "post";
 }) {
+  const pairMode = cardOne === cardTwo;
   const lower = Math.min(cardOne, cardTwo);
   const upper = Math.max(cardOne, cardTwo);
-  const win = cardThree > lower && cardThree < upper;
   const post = cardThree === cardOne || cardThree === cardTwo;
+
+  if (pairMode) {
+    if (post) {
+      return (
+        <div className="inline-block rounded-lg bg-red-primary/20 px-4 py-2 loss-glow">
+          <span className="text-lg font-bold text-red-light">
+            Same card! Double penalty!
+          </span>
+        </div>
+      );
+    }
+    if (outcome === "win") {
+      return (
+        <div className="inline-block rounded-lg bg-green-win/20 px-4 py-2 win-glow">
+          <span className="text-lg font-bold text-green-win">
+            Correct! You win!
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div className="inline-block rounded-lg bg-red-primary/20 px-4 py-2 loss-glow">
+        <span className="text-lg font-bold text-red-light">
+          Wrong guess — You lose.
+        </span>
+      </div>
+    );
+  }
+
+  const win = cardThree > lower && cardThree < upper;
 
   if (win) {
     return (

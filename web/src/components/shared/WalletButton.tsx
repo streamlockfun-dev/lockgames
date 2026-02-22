@@ -45,9 +45,9 @@ export function WalletButton() {
     return (
       <button
         onClick={() => setVisible(true)}
-        className="rounded-lg bg-gold-primary px-4 py-2 text-sm font-semibold text-bg-dark transition-colors hover:bg-gold-light focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+        className="rounded-lg bg-gold-primary px-3 py-1.5 text-xs font-semibold text-bg-dark transition-colors hover:bg-gold-light focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark sm:px-4 sm:py-2 sm:text-sm"
       >
-        Connect Wallet
+        Connect<span className="hidden sm:inline"> Wallet</span>
       </button>
     );
   }
@@ -59,12 +59,12 @@ export function WalletButton() {
         aria-label="Wallet menu"
         aria-expanded={showMenu}
         aria-haspopup="true"
-        className="flex items-center gap-2 rounded-lg border border-border bg-bg-card px-3 py-2 text-sm transition-colors hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+        className="flex items-center gap-1.5 rounded-lg border border-border bg-bg-card px-2 py-1.5 text-xs transition-colors hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark sm:gap-2 sm:px-3 sm:py-2 sm:text-sm"
       >
         <span className="text-gold-primary">
           {balance !== null ? `${balance.toFixed(2)} SOL` : "..."}
         </span>
-        <span className="text-text-muted">
+        <span className="hidden text-text-muted sm:inline">
           {truncatePubkey(publicKey.toBase58())}
         </span>
       </button>

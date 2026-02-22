@@ -6,6 +6,7 @@ skip-lint = false
 
 [programs.devnet]
 in_between = "BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31"
+lottery = "EGcSm7UMv723722XWjQNekyqnBkzSAfwnKCMmnib7zvH"
 
 [registry]
 url = "https://api.apr.dev"

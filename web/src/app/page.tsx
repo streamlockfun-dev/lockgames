@@ -60,11 +60,11 @@ export default function LobbyPage() {
 
       {/* Hero */}
       <section className="border-b border-border bg-gradient-to-b from-bg-card to-bg-dark">
-        <div className="mx-auto max-w-5xl px-4 py-12 text-center">
-          <h2 className="font-[var(--font-noto-serif-sc)] text-4xl font-bold text-text-primary">
+        <div className="mx-auto max-w-5xl px-4 py-8 text-center sm:py-12">
+          <h2 className="font-[var(--font-noto-serif-sc)] text-2xl font-bold text-text-primary sm:text-4xl">
             Top CNY Games
           </h2>
-          <p className="mx-auto mt-3 max-w-lg text-text-muted">
+          <p className="mx-auto mt-2 max-w-lg text-sm text-text-muted sm:mt-3 sm:text-base">
             Provably fair games on Solana. Every card draw, every lottery number
             — verified on-chain with MagicBlock VRF. Zero-fee gameplay via
             Ephemeral Rollups.

@@ -4,25 +4,30 @@ import {
   Keypair,
   Transaction,
   TransactionInstruction,
+  SystemProgram,
   PublicKey,
 } from "@solana/web3.js";
 import {
   RPC_ENDPOINT,
   LOTTERY_PROGRAM_ID,
+  LOTTERY_DRAW_INTERVAL_SECONDS,
 } from "@/constants";
-import { deriveDrawStatePda, parseDrawState, DrawPhase } from "@/idl/lottery";
+import { deriveDrawStatePda, derivePoolVaultPda, parseDrawState, DrawPhase } from "@/idl/lottery";
 
-const CRON_SECRET = process.env.LOTTERY_DRAW_CRON_SECRET;
+// Vercel sends CRON_SECRET; you can also use LOTTERY_DRAW_CRON_SECRET for manual/custom callers
+const CRON_SECRET =
+  process.env.CRON_SECRET || process.env.LOTTERY_DRAW_CRON_SECRET;
 
 /**
  * POST /api/cron/lottery-draw
  *
  * Keeper endpoint that calls `trigger_draw` when the draw timestamp has passed.
- * Protected by LOTTERY_DRAW_CRON_SECRET header. The on-chain instruction is
- * permissionless, so any user can also trigger it from the UI if the cron fails.
+ * Runs every 5 minutes. Protected by CRON_SECRET (Vercel) or LOTTERY_DRAW_CRON_SECRET. The
+ * on-chain instruction is permissionless, so any user can also trigger it from
+ * the UI if the cron fails.
  */
 export async function POST(request: Request) {
-  // Authenticate
+  // Authenticate (Vercel Cron sends Authorization: Bearer <CRON_SECRET>)
   const authHeader = request.headers.get("authorization");
   if (!CRON_SECRET || authHeader !== `Bearer ${CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -100,22 +105,49 @@ export async function POST(request: Request) {
       Uint8Array.from(JSON.parse(payerSecret))
     );
 
-    const discriminator = Buffer.from([
-      0xa0, 0xb1, 0xc2, 0xd3, 0xe4, 0xf5, 0x06, 0x17,
+    const [poolVaultPda] = derivePoolVaultPda(LOTTERY_PROGRAM_ID);
+
+    // trigger_draw discriminator (from IDL)
+    const triggerDisc = Buffer.from([
+      121, 238, 5, 71, 167, 160, 211, 124,
     ]);
     const drawIdBuf = Buffer.alloc(8);
     drawIdBuf.writeBigUInt64LE(currentDrawId);
 
-    const ix = new TransactionInstruction({
+    const triggerIx = new TransactionInstruction({
       programId: LOTTERY_PROGRAM_ID,
       keys: [
         { pubkey: payer.publicKey, isSigner: true, isWritable: true },
         { pubkey: drawPda, isSigner: false, isWritable: true },
       ],
-      data: Buffer.concat([discriminator, drawIdBuf]),
+      data: Buffer.concat([triggerDisc, drawIdBuf]),
     });
 
-    const tx = new Transaction().add(ix);
+    // Also initialize the next draw
+    const nextDrawId = currentDrawId + BigInt(1);
+    const nextDrawTimestamp = Math.floor(Date.now() / 1000) + LOTTERY_DRAW_INTERVAL_SECONDS;
+    const [nextDrawPda] = deriveDrawStatePda(nextDrawId, LOTTERY_PROGRAM_ID);
+
+    // initialize_draw discriminator (from IDL)
+    const initDisc = Buffer.from([
+      132, 251, 146, 199, 134, 119, 21, 221,
+    ]);
+    const nextDrawIdBuf = Buffer.alloc(8);
+    nextDrawIdBuf.writeBigUInt64LE(nextDrawId);
+    const timestampBuf = Buffer.alloc(8);
+    timestampBuf.writeBigInt64LE(BigInt(nextDrawTimestamp));
+
+    const initIx = new TransactionInstruction({
+      programId: LOTTERY_PROGRAM_ID,
+      keys: [
+        { pubkey: payer.publicKey, isSigner: true, isWritable: true },
+        { pubkey: nextDrawPda, isSigner: false, isWritable: true },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.concat([initDisc, nextDrawIdBuf, timestampBuf]),
+    });
+
+    const tx = new Transaction().add(triggerIx).add(initIx);
     tx.feePayer = payer.publicKey;
     tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
     tx.sign(payer);
@@ -126,6 +158,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       status: "triggered",
       drawId: currentDrawId.toString(),
+      nextDrawId: nextDrawId.toString(),
       signature,
     });
   } catch (err) {

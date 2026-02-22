@@ -92,6 +92,7 @@ export function getErValidator() {
 export const LOTTERY_TICKET_PRICE_LAMPORTS = 10_000_000; // 0.01 SOL
 export const LOTTERY_NUMBERS_COUNT = 6;
 export const LOTTERY_MAX_NUMBER = 49;
+export const LOTTERY_DRAW_INTERVAL_SECONDS = 5 * 60; // 5 minutes
 export const LOTTERY_CLAIM_WINDOW_SECONDS = 72 * 60 * 60; // 72 hours
 
 // In-Between constants
@@ -102,5 +103,8 @@ export const IN_BETWEEN_SKIP_FEE_LAMPORTS = 10_000_000; // 0.01 SOL
 
 // Baccarat constants
 export const BACCARAT_MAX_PLAYERS = 7;
-export const BACCARAT_BETTING_TIMEOUT_SECONDS = 30;
+export const BACCARAT_DECISION_TIMEOUT_SECONDS = 30;
 export const BACCARAT_EMERGENCY_TIMEOUT_SECONDS = 300; // 5 minutes
+export const BACCARAT_MIN_BET_LAMPORTS = 10_000_000; // 0.01 SOL
+export const BACCARAT_DEFAULT_MAX_BET_LAMPORTS = 1_000_000_000; // 1 SOL
+export const BACCARAT_DEALER_DRAW_THRESHOLD = 5; // dealer draws if score < 5

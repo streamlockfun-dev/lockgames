@@ -9,10 +9,12 @@ const MIN_BET_LAMPORTS = MIN_BET_SOL * LAMPORTS_PER_SOL;
 
 interface BetSliderProps {
   maxBet: bigint; // pot in lamports
-  onPlaceBet: (amount: bigint) => void;
+  onPlaceBet: (amount: bigint, direction?: "up" | "down") => void;
   onSkip: () => void;
   disabled?: boolean;
   betting?: boolean;
+  isPair?: boolean;
+  initialBet?: number; // cached lamports from previous round
 }
 
 export function BetSlider({
@@ -21,10 +23,17 @@ export function BetSlider({
   onSkip,
   disabled = false,
   betting = false,
+  isPair = false,
+  initialBet,
 }: BetSliderProps) {
   const maxNumber = Number(maxBet);
   const minBet = Math.min(MIN_BET_LAMPORTS, maxNumber);
-  const [value, setValue] = useState(Math.floor(maxNumber / 2));
+  const [value, setValue] = useState(() => {
+    if (initialBet != null) {
+      return Math.min(Math.max(initialBet, minBet), maxNumber);
+    }
+    return Math.floor(maxNumber / 2);
+  });
   const [showPostWarning, setShowPostWarning] = useState(false);
   const [isEditingBet, setIsEditingBet] = useState(false);
   const [inputValue, setInputValue] = useState("");
@@ -160,18 +169,37 @@ export function BetSlider({
       )}
 
       {/* Buttons */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={handlePlaceBet}
-          disabled={disabled || betting || value <= 0}
-          className="flex-1 rounded-lg bg-gold-primary py-2.5 text-sm font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
-        >
-          {betting ? "Placing Bet..." : "Place Bet"}
-        </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {isPair ? (
+          <>
+            <button
+              onClick={() => { if (value > 0) onPlaceBet(BigInt(value), "up"); }}
+              disabled={disabled || betting || value <= 0}
+              className="min-w-0 flex-1 basis-[calc(50%-0.25rem)] rounded-lg border border-green-win bg-green-win/15 py-2.5 text-sm font-bold text-green-win transition-colors hover:bg-green-win/25 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-green-win focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+            >
+              {betting ? "Placing..." : "Up \u2191"}
+            </button>
+            <button
+              onClick={() => { if (value > 0) onPlaceBet(BigInt(value), "down"); }}
+              disabled={disabled || betting || value <= 0}
+              className="min-w-0 flex-1 basis-[calc(50%-0.25rem)] rounded-lg border border-red-primary bg-red-primary/15 py-2.5 text-sm font-bold text-red-light transition-colors hover:bg-red-primary/25 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-red-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+            >
+              {betting ? "Placing..." : "Down \u2193"}
+            </button>
+          </>
+        ) : (
+          <button
+            onClick={handlePlaceBet}
+            disabled={disabled || betting || value <= 0}
+            className="min-w-0 flex-1 rounded-lg bg-gold-primary py-2.5 text-sm font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+          >
+            {betting ? "Placing Bet..." : "Place Bet"}
+          </button>
+        )}
         <button
           onClick={onSkip}
           disabled={disabled || betting}
-          className="rounded-lg border border-text-muted px-4 py-2.5 text-sm font-bold text-text-muted transition-colors hover:bg-text-muted/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary"
+          className="rounded-lg border border-text-muted px-3 py-2.5 text-sm font-bold text-text-muted transition-colors hover:bg-text-muted/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary sm:px-4"
           title="Skip this round — pay 0.01 SOL penalty"
         >
           Skip
@@ -179,7 +207,7 @@ export function BetSlider({
         <button
           onClick={handleWholePot}
           disabled={disabled || betting}
-          className="rounded-lg border border-red-primary px-4 py-2.5 text-sm font-bold text-red-light transition-colors hover:bg-red-primary/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary"
+          className="rounded-lg border border-red-primary px-3 py-2.5 text-sm font-bold text-red-light transition-colors hover:bg-red-primary/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary sm:px-4"
         >
           Whole Pot!
         </button>
@@ -217,13 +245,13 @@ export function BetSlider({
               </p>
               <div className="grid grid-cols-[auto_1fr_auto] gap-x-2 gap-y-0.5 text-[10px]">
                 <span className="text-green-win">Win</span>
-                <span>3rd card lands between</span>
+                <span>{isPair ? "Correct guess (Up/Down)" : "3rd card lands between"}</span>
                 <span className="font-mono text-green-win">+{betSol} SOL</span>
                 <span className="text-red-light">Loss</span>
-                <span>3rd card lands outside</span>
+                <span>{isPair ? "Wrong guess" : "3rd card lands outside"}</span>
                 <span className="font-mono text-red-light">-{betSol} SOL</span>
-                <span className="text-red-light">Post</span>
-                <span>3rd card matches boundary</span>
+                <span className="text-red-light">{isPair ? "Match" : "Post"}</span>
+                <span>{isPair ? "3rd card matches pair value" : "3rd card matches boundary"}</span>
                 <span className="font-mono text-red-light">-{depositSol} SOL</span>
               </div>
               <div className="border-t border-border/50 pt-1.5 flex justify-between">

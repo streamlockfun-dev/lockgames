@@ -13,9 +13,9 @@ interface PlayingCardProps {
 }
 
 const SIZE_CLASSES = {
-  sm: "w-12 h-[4.5rem] text-sm",
-  md: "w-16 h-24 text-base",
-  lg: "w-20 h-[7.5rem] text-lg",
+  sm: "w-10 h-[3.75rem] text-xs sm:w-12 sm:h-[4.5rem] sm:text-sm",
+  md: "w-12 h-[4.5rem] text-sm sm:w-16 sm:h-24 sm:text-base",
+  lg: "w-14 h-[5.25rem] text-base sm:w-20 sm:h-[7.5rem] sm:text-lg",
 };
 
 export function PlayingCard({

@@ -1,6 +1,7 @@
 [workspace]
 members = [
-    "programs/in_between"
+    "programs/in_between",
+    "programs/lottery",
 ]
 resolver = "2"
 

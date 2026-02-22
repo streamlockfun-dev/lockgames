@@ -9,6 +9,7 @@ import { PotDisplay } from "@/components/shared/PotDisplay";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { RulesModal } from "@/components/shared/RulesModal";
 import { NumberGrid } from "@/components/lottery/NumberGrid";
+import { BuyMultipleModal } from "@/components/lottery/BuyMultipleModal";
 import { DrawReveal } from "@/components/lottery/DrawReveal";
 import { TicketCard } from "@/components/lottery/TicketCard";
 import { DrawHistory } from "@/components/lottery/DrawHistory";
@@ -27,18 +28,23 @@ export default function LotteryPage() {
     currentDraw,
     previousDraw,
     myTickets,
+    poolVaultBalance,
     loading,
     buying,
     triggering,
     claiming,
     buyTicket,
+    buyMultipleTickets,
     triggerDraw,
     claimPrize,
+    initializeDraw,
   } = useLottery();
 
   const [selected, setSelected] = useState<number[]>([]);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [multiModalOpen, setMultiModalOpen] = useState(false);
   const [showReveal, setShowReveal] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   // Client-only time: null on server and first paint so server/client render the same (avoids hydration mismatch).
   const [clientNow, setClientNow] = useState<number | null>(null);
 
@@ -93,6 +99,23 @@ export default function LotteryPage() {
     clientNow !== null &&
     clientNow >= currentDraw.drawTimestamp;
 
+  // Split tickets into current draw vs archived
+  const currentDrawTickets = useMemo(
+    () =>
+      currentDraw
+        ? myTickets.filter((t) => t.drawId === currentDraw.drawId)
+        : [],
+    [myTickets, currentDraw]
+  );
+
+  const archivedTickets = useMemo(
+    () =>
+      currentDraw
+        ? myTickets.filter((t) => t.drawId !== currentDraw.drawId)
+        : myTickets,
+    [myTickets, currentDraw]
+  );
+
   // Previous draws list (just the one for now)
   const previousDraws = useMemo(
     () => (previousDraw ? [previousDraw] : []),
@@ -125,12 +148,13 @@ export default function LotteryPage() {
               TOTO Lottery
             </h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={() => setRulesOpen(true)}
-              className="rounded-lg border border-border px-3 py-1.5 text-sm text-text-muted transition-colors hover:border-gold-primary hover:text-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary"
+              className="rounded-lg border border-gold-primary/60 bg-gold-primary/10 px-2 py-1.5 text-xs font-semibold text-gold-primary transition-colors hover:bg-gold-primary/20 hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark sm:px-3 sm:text-sm"
             >
-              Rules
+              <span className="hidden sm:inline">How to Play</span>
+              <span className="sm:hidden">Rules</span>
             </button>
             <WalletButton />
           </div>
@@ -138,6 +162,32 @@ export default function LotteryPage() {
       </header>
 
       <main id="main-content" className="mx-auto max-w-5xl px-4 py-6 space-y-6">
+        {/* No Active Draw */}
+        {!currentDraw && !loading && (
+          <div className="rounded-xl border border-border bg-bg-card p-8 text-center">
+            <p className="mb-2 text-lg font-semibold text-text-primary">
+              No active draw
+            </p>
+            <p className="mb-6 text-sm text-text-muted">
+              The lottery program is deployed but no draw has been initialized yet.
+              Connect your wallet and initialize the first draw to get started.
+            </p>
+            {connected ? (
+              <button
+                onClick={initializeDraw}
+                disabled={buying}
+                className="rounded-lg bg-gold-primary px-6 py-3 font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+              >
+                {buying ? "Initializing..." : "Initialize First Draw"}
+              </button>
+            ) : (
+              <div className="flex justify-center">
+                <WalletButton />
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Draw Info Bar */}
         {currentDraw && (
           <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-bg-card p-6 sm:flex-row sm:justify-between">
@@ -171,7 +221,7 @@ export default function LotteryPage() {
               </div>
             </div>
             <PotDisplay
-              amountLamports={Number(currentDraw.prizePool)}
+              amountLamports={poolVaultBalance || Number(currentDraw.prizePool)}
               label="Prize Pool"
               size="lg"
             />
@@ -181,11 +231,11 @@ export default function LotteryPage() {
         {/* Number Picker Section */}
         {isOpen && !drawTimestampPassed && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+            <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="font-[var(--font-noto-serif-sc)] text-base font-bold text-text-primary sm:text-lg">
                 Pick {LOTTERY_NUMBERS_COUNT} numbers (1–{LOTTERY_MAX_NUMBER})
               </h2>
-              <span className="text-sm text-text-muted">
+              <span className="text-xs text-text-muted sm:text-sm">
                 {selected.length}/{LOTTERY_NUMBERS_COUNT} selected
               </span>
             </div>
@@ -199,14 +249,14 @@ export default function LotteryPage() {
             {/* Selected Numbers Display */}
             {selected.length > 0 && (
               <div className="mt-4 flex items-center gap-2">
-                <span className="text-sm text-text-muted">Selected:</span>
-                <div className="flex gap-1.5">
+                <span className="text-xs text-text-muted sm:text-sm">Selected:</span>
+                <div className="flex gap-1 sm:gap-1.5">
                   {[...selected]
                     .sort((a, b) => a - b)
                     .map((n) => (
                       <span
                         key={n}
-                        className="flex h-8 w-8 items-center justify-center rounded bg-gold-primary text-sm font-bold text-bg-dark"
+                        className="flex h-7 w-7 items-center justify-center rounded bg-gold-primary text-xs font-bold text-bg-dark sm:h-8 sm:w-8 sm:text-sm"
                       >
                         {n}
                       </span>
@@ -216,7 +266,7 @@ export default function LotteryPage() {
             )}
 
             {/* Action Buttons */}
-            <div className="mt-6 flex items-center gap-3">
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
               <button
                 onClick={handleQuickPick}
                 disabled={!connected || buying}
@@ -236,6 +286,13 @@ export default function LotteryPage() {
                 {buying
                   ? "Purchasing..."
                   : `Buy Ticket — ${lamportsToSol(LOTTERY_TICKET_PRICE_LAMPORTS)} SOL`}
+              </button>
+              <button
+                onClick={() => setMultiModalOpen(true)}
+                disabled={!connected || buying}
+                className="rounded-lg border border-gold-primary px-4 py-2.5 text-sm font-bold text-gold-primary transition-colors hover:bg-gold-primary hover:text-bg-dark disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+              >
+                Buy Multiple
               </button>
             </div>
 
@@ -263,6 +320,18 @@ export default function LotteryPage() {
           </div>
         )}
 
+        {/* Drawing In Progress */}
+        {previousDraw && previousDraw.state === DrawPhase.Drawing && (
+          <div className="rounded-xl border border-gold-primary/50 bg-gold-primary/5 p-6 text-center">
+            <p className="mb-2 text-lg font-semibold text-gold-primary animate-pulse">
+              Draw #{previousDraw.drawId.toString()} in progress...
+            </p>
+            <p className="text-sm text-text-muted">
+              Waiting for VRF to generate winning numbers. This usually takes a few seconds.
+            </p>
+          </div>
+        )}
+
         {/* Last Draw Results */}
         {previousDraw && previousDraw.winningNumbers && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
@@ -277,19 +346,18 @@ export default function LotteryPage() {
               />
             ) : (
               <div className="flex flex-col items-center gap-3">
-                <div className="flex items-center gap-2 sm:gap-3">
-                  <span className="mr-1 text-sm text-text-muted">Main:</span>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 md:gap-3">
+                  <span className="mr-0.5 text-xs text-text-muted sm:text-sm sm:mr-1">Main:</span>
                   {previousDraw.winningNumbers.slice(0, 6).map((n, i) => (
                     <span
                       key={i}
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-red-primary text-sm font-bold text-white sm:h-12 sm:w-12 sm:text-base"
+                      className="flex h-8 w-8 items-center justify-center rounded-full bg-red-primary text-xs font-bold text-white sm:h-10 sm:w-10 sm:text-sm md:h-12 md:w-12 md:text-base"
                     >
                       {String(n).padStart(2, "0")}
                     </span>
                   ))}
-                  <span className="mx-1 text-text-muted">+</span>
-                  <span className="text-sm text-text-muted">Bonus:</span>
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gold-primary text-sm font-bold text-bg-dark sm:h-12 sm:w-12 sm:text-base">
+                  <span className="mx-0.5 text-text-muted sm:mx-1">+</span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gold-primary text-xs font-bold text-bg-dark sm:h-10 sm:w-10 sm:text-sm md:h-12 md:w-12 md:text-base">
                     {String(previousDraw.winningNumbers[6]).padStart(2, "0")}
                   </span>
                 </div>
@@ -306,23 +374,82 @@ export default function LotteryPage() {
         {/* Your Tickets */}
         {myTickets.length > 0 && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
-            <h2 className="mb-4 font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
-              Your Tickets
-              <span className="ml-2 text-sm font-normal text-text-muted">
-                ({myTickets.length})
-              </span>
-            </h2>
-            <div className="space-y-2">
-              {myTickets.map((ticket, i) => (
-                <TicketCard
-                  key={i}
-                  ticket={ticket}
-                  winningNumbers={previousDraw?.winningNumbers}
-                  onClaim={() => claimPrize(ticket)}
-                  claiming={claiming}
-                />
-              ))}
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+                Your Tickets
+                <span className="ml-2 text-sm font-normal text-text-muted">
+                  ({currentDrawTickets.length})
+                </span>
+              </h2>
+              {archivedTickets.length > 0 && (
+                <button
+                  onClick={() => setShowArchived((v) => !v)}
+                  className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-muted transition-colors hover:border-gold-primary hover:text-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary"
+                >
+                  {showArchived ? "Hide" : "Show"} Archived
+                  <span className="rounded bg-bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+                    {archivedTickets.length}
+                  </span>
+                </button>
+              )}
             </div>
+
+            {/* Current draw tickets */}
+            {currentDrawTickets.length > 0 ? (
+              <div className="space-y-2">
+                {currentDrawTickets.map((ticket, i) => (
+                  <TicketCard
+                    key={`current-${i}`}
+                    ticket={ticket}
+                    onClaim={() => claimPrize(ticket)}
+                    claiming={claiming}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-text-muted">
+                No tickets for the current draw.
+              </p>
+            )}
+
+            {/* Archived tickets (past draws) */}
+            {showArchived && archivedTickets.length > 0 && (
+              <div className="mt-4 border-t border-border pt-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-text-muted">
+                    Past Draws
+                  </h3>
+                  <span className="text-[10px] text-text-muted/60">
+                    {archivedTickets.length} ticket{archivedTickets.length !== 1 ? "s" : ""}
+                  </span>
+                </div>
+                <div className="relative max-h-[360px] overflow-y-auto overscroll-contain rounded-lg pr-1 [scrollbar-color:var(--color-text-muted)_transparent] [scrollbar-width:thin]">
+                  <div className="space-y-2">
+                    {archivedTickets.map((ticket, i) => {
+                      const drawMatch =
+                        previousDraw && ticket.drawId === previousDraw.drawId;
+                      return (
+                        <TicketCard
+                          key={`archived-${i}`}
+                          ticket={ticket}
+                          winningNumbers={
+                            drawMatch ? previousDraw.winningNumbers : null
+                          }
+                          prizePoolLamports={
+                            drawMatch
+                              ? Number(previousDraw.prizePool)
+                              : undefined
+                          }
+                          onClaim={() => claimPrize(ticket)}
+                          claiming={claiming}
+                          showDrawId
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -349,7 +476,7 @@ export default function LotteryPage() {
             <p>
               Pick 6 numbers from 1 to 49, or use Quick Pick for random
               selection. Buy a ticket for {lamportsToSol(LOTTERY_TICKET_PRICE_LAMPORTS)} SOL.
-              A draw happens daily at 21:30 SGT.
+              A draw happens every 5 minutes.
             </p>
           </section>
 
@@ -413,6 +540,18 @@ export default function LotteryPage() {
           </section>
         </div>
       </RulesModal>
+
+      {/* Buy Multiple Modal */}
+      <BuyMultipleModal
+        open={multiModalOpen}
+        onClose={() => setMultiModalOpen(false)}
+        onBuy={async (tickets) => {
+          await buyMultipleTickets(tickets);
+          setMultiModalOpen(false);
+        }}
+        buying={buying}
+        disabled={!connected}
+      />
     </div>
   );
 }
