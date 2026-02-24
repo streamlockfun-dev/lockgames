@@ -1,10 +1,10 @@
 {
-  "address": "BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31",
+  "address": "6QMUAQtYqv7VXdtv3nevyvFKfSYrcC46hczskr532Vq2",
   "metadata": {
     "name": "in_between",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "In-Between card game on Solana with MagicBlock VRF"
+    "description": "In-Between card game on Solana with MagicBlock VRF — $GAME token betting"
   },
   "instructions": [
     {
@@ -69,7 +69,10 @@
           "writable": true
         },
         {
-          "name": "escrow",
+          "name": "escrow_vault",
+          "docs": [
+            "Escrow vault token account — validated by seeds"
+          ],
           "writable": true,
           "pda": {
             "seeds": [
@@ -81,7 +84,13 @@
                   99,
                   114,
                   111,
-                  119
+                  119,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
                 ]
               },
               {
@@ -93,12 +102,20 @@
           }
         },
         {
-          "name": "player",
+          "name": "player_game_account",
+          "docs": [
+            "Player's $GAME token account to receive refund"
+          ],
           "writable": true
         },
         {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
+          "name": "game_mint",
+          "docs": [
+            "$GAME token mint"
+          ]
+        },
+        {
+          "name": "token_program"
         }
       ],
       "args": [
@@ -155,7 +172,16 @@
           }
         },
         {
-          "name": "escrow",
+          "name": "game_mint",
+          "docs": [
+            "$GAME token mint"
+          ]
+        },
+        {
+          "name": "escrow_vault",
+          "docs": [
+            "Escrow vault token account"
+          ],
           "writable": true,
           "pda": {
             "seeds": [
@@ -167,7 +193,13 @@
                   99,
                   114,
                   111,
-                  119
+                  119,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
                 ]
               },
               {
@@ -179,8 +211,14 @@
           }
         },
         {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
+          "name": "host_game_account",
+          "docs": [
+            "Host's $GAME token account to receive remaining tokens"
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
         }
       ],
       "args": [
@@ -231,7 +269,16 @@
           }
         },
         {
-          "name": "escrow",
+          "name": "game_mint",
+          "docs": [
+            "$GAME token mint"
+          ]
+        },
+        {
+          "name": "escrow_vault",
+          "docs": [
+            "Escrow vault token account — holds $GAME, authority = table PDA"
+          ],
           "writable": true,
           "pda": {
             "seeds": [
@@ -243,7 +290,13 @@
                   99,
                   114,
                   111,
-                  119
+                  119,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
                 ]
               },
               {
@@ -252,6 +305,16 @@
               }
             ]
           }
+        },
+        {
+          "name": "payer_game_account",
+          "docs": [
+            "Player's $GAME token account"
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
         },
         {
           "name": "system_program",
@@ -275,10 +338,6 @@
     },
     {
       "name": "deal_next",
-      "docs": [
-        "Called by any player after a bet resolves (turn state == Resolved) to",
-        "deal the next hand. Resets the Turn PDA and requests VRF for new cards."
-      ],
       "discriminator": [
         75,
         102,
@@ -426,7 +485,16 @@
           }
         },
         {
-          "name": "escrow",
+          "name": "game_mint",
+          "docs": [
+            "$GAME token mint"
+          ]
+        },
+        {
+          "name": "escrow_vault",
+          "docs": [
+            "Escrow vault token account"
+          ],
           "writable": true,
           "pda": {
             "seeds": [
@@ -438,7 +506,13 @@
                   99,
                   114,
                   111,
-                  119
+                  119,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
                 ]
               },
               {
@@ -450,8 +524,14 @@
           }
         },
         {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
+          "name": "payer_game_account",
+          "docs": [
+            "Player's $GAME token account"
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
         }
       ],
       "args": [
@@ -525,7 +605,16 @@
           }
         },
         {
-          "name": "escrow",
+          "name": "game_mint",
+          "docs": [
+            "$GAME token mint"
+          ]
+        },
+        {
+          "name": "escrow_vault",
+          "docs": [
+            "Escrow vault token account"
+          ],
           "writable": true,
           "pda": {
             "seeds": [
@@ -537,7 +626,13 @@
                   99,
                   114,
                   111,
-                  119
+                  119,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
                 ]
               },
               {
@@ -547,6 +642,16 @@
               }
             ]
           }
+        },
+        {
+          "name": "payer_game_account",
+          "docs": [
+            "Player's $GAME token account"
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
         },
         {
           "name": "oracle_queue",
@@ -660,7 +765,16 @@
           }
         },
         {
-          "name": "escrow",
+          "name": "game_mint",
+          "docs": [
+            "$GAME token mint"
+          ]
+        },
+        {
+          "name": "escrow_vault",
+          "docs": [
+            "Escrow vault token account"
+          ],
           "writable": true,
           "pda": {
             "seeds": [
@@ -672,7 +786,13 @@
                   99,
                   114,
                   111,
-                  119
+                  119,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
                 ]
               },
               {
@@ -682,6 +802,16 @@
               }
             ]
           }
+        },
+        {
+          "name": "payer_game_account",
+          "docs": [
+            "Player's $GAME token account"
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
         },
         {
           "name": "oracle_queue",

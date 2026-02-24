@@ -21,4 +21,4 @@ idl-build = [
 
 [dependencies]
 anchor-lang = { version = "0.32.0", features = ["init-if-needed"] }
-anchor-spl = { version = "0.32.0", features = ["token-2022"] }
+anchor-spl = { version = "0.32.0", features = ["token_2022"] }
