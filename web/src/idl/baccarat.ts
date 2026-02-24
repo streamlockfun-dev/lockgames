@@ -1,4 +1,9 @@
 import { PublicKey } from "@solana/web3.js";
+import type { Idl } from "@coral-xyz/anchor";
+import idlJson from "./baccarat.json";
+
+// Re-export the Anchor IDL for use with discriminators
+export const IDL = idlJson as Idl;
 
 // ---------------------------------------------------------------------------
 // Baccarat program account types — player-vs-house model
@@ -108,13 +113,166 @@ export function deriveBaccaratEscrowPda(
 }
 
 // ---------------------------------------------------------------------------
-// Stub deserialization — mock mode bypasses these
+// Deserialization helpers
 // ---------------------------------------------------------------------------
 
-export function parseBaccaratTable(_data: Buffer): BaccaratTable {
-  throw new Error("parseBaccaratTable: not implemented — use mock mode");
+const ANCHOR_DISC = 8;
+
+const TABLE_STATES = [
+  BaccaratTableState.WaitingForPlayers,
+  BaccaratTableState.Active,
+  BaccaratTableState.Finished,
+];
+
+const ROUND_PHASES = [
+  RoundPhase.Idle,
+  RoundPhase.Dealing,
+  RoundPhase.PlayerDecisions,
+  RoundPhase.DealerTurn,
+  RoundPhase.Revealing,
+  RoundPhase.Resolved,
+];
+
+const PLAYER_ACTIONS = [
+  PlayerAction.Waiting,
+  PlayerAction.Draw,
+  PlayerAction.Stand,
+];
+
+const ROUND_OUTCOMES = [
+  RoundOutcome.Win,
+  RoundOutcome.Lose,
+  RoundOutcome.Tie,
+];
+
+function readDealtCard(data: Buffer, offset: number): { card: DealtCard; newOffset: number } {
+  const rank = data.readUInt8(offset);
+  const suitByte = data.readUInt8(offset + 1);
+  return { card: { rank, suitByte }, newOffset: offset + 2 };
 }
 
-export function parseBaccaratRound(_data: Buffer): BaccaratRound {
-  throw new Error("parseBaccaratRound: not implemented — use mock mode");
+function readDealtCardVec(data: Buffer, offset: number): { cards: DealtCard[]; newOffset: number } {
+  const len = data.readUInt32LE(offset);
+  let o = offset + 4;
+  const cards: DealtCard[] = [];
+  for (let i = 0; i < len; i++) {
+    const { card, newOffset } = readDealtCard(data, o);
+    cards.push(card);
+    o = newOffset;
+  }
+  return { cards, newOffset: o };
+}
+
+function readPlayerHand(data: Buffer, offset: number): { hand: PlayerHand; newOffset: number } {
+  let o = offset;
+
+  const player = new PublicKey(data.subarray(o, o + 32));
+  o += 32;
+
+  const { cards, newOffset: afterCards } = readDealtCardVec(data, o);
+  o = afterCards;
+
+  const score = data.readUInt8(o);
+  o += 1;
+
+  const actionIdx = data.readUInt8(o);
+  o += 1;
+  const action = PLAYER_ACTIONS[actionIdx] ?? PlayerAction.Waiting;
+
+  // Option<RoundOutcome> — Borsh: 0 = None, 1 = Some(variant_index)
+  const hasOutcome = data.readUInt8(o) === 1;
+  o += 1;
+  let outcome: RoundOutcome | null = null;
+  if (hasOutcome) {
+    const outcomeIdx = data.readUInt8(o);
+    o += 1;
+    outcome = ROUND_OUTCOMES[outcomeIdx] ?? null;
+  }
+
+  return { hand: { player, cards, score, action, outcome }, newOffset: o };
+}
+
+// ---------------------------------------------------------------------------
+// Parsers
+// ---------------------------------------------------------------------------
+
+export function parseBaccaratTable(data: Buffer): BaccaratTable {
+  let o = ANCHOR_DISC;
+
+  const tableId = data.readBigUInt64LE(o);
+  o += 8;
+
+  // Vec<Pubkey>
+  const playersLen = data.readUInt32LE(o);
+  o += 4;
+  const players: PublicKey[] = [];
+  for (let i = 0; i < playersLen; i++) {
+    players.push(new PublicKey(data.subarray(o, o + 32)));
+    o += 32;
+  }
+
+  const maxBetLamports = data.readBigUInt64LE(o);
+  o += 8;
+
+  const maxPlayers = data.readUInt8(o);
+  o += 1;
+
+  const stateIdx = data.readUInt8(o);
+  o += 1;
+  const state = TABLE_STATES[stateIdx] ?? BaccaratTableState.Finished;
+
+  const roundCount = data.readUInt32LE(o);
+  o += 4;
+
+  const bump = data.readUInt8(o);
+  o += 1;
+
+  const createdAt = Number(data.readBigInt64LE(o));
+
+  return {
+    tableId,
+    players,
+    maxBetLamports,
+    maxPlayers,
+    state,
+    currentRound: null, // Round is a separate PDA
+    roundCount,
+    bump,
+    createdAt,
+  };
+}
+
+export function parseBaccaratRound(data: Buffer): BaccaratRound {
+  let o = ANCHOR_DISC;
+
+  // table_id (u64) — skip, not needed in the round type
+  o += 8;
+
+  const roundNumber = data.readUInt32LE(o);
+  o += 4;
+
+  const phaseIdx = data.readUInt8(o);
+  o += 1;
+  const phase = ROUND_PHASES[phaseIdx] ?? RoundPhase.Idle;
+
+  // Vec<PlayerHand>
+  const handsLen = data.readUInt32LE(o);
+  o += 4;
+  const playerHands: PlayerHand[] = [];
+  for (let i = 0; i < handsLen; i++) {
+    const { hand, newOffset } = readPlayerHand(data, o);
+    playerHands.push(hand);
+    o = newOffset;
+  }
+
+  // Vec<DealtCard> — dealer hand
+  const { cards: dealerHand, newOffset: afterDealer } = readDealtCardVec(data, o);
+  o = afterDealer;
+
+  const dealerScore = data.readUInt8(o);
+  o += 1;
+
+  const decisionIndex = data.readUInt8(o);
+
+  return { roundNumber, phase, playerHands, dealerHand, dealerScore, decisionIndex };
 }

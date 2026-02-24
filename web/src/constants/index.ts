@@ -20,7 +20,7 @@ export const LOTTERY_PROGRAM_ID = new PublicKey(
 
 export const BACCARAT_PROGRAM_ID = new PublicKey(
   process.env.NEXT_PUBLIC_BACCARAT_PROGRAM_ID ||
-    "11111111111111111111111111111111"
+    "9Yumkq4NrNGSfwukS37P9tbrvDFfEvUTRG1CjCk9BEbs"
 );
 
 // MagicBlock Delegation Program

@@ -202,6 +202,9 @@ export function useLottery() {
         }
       }
 
+      // Sort by Draw # descending (newest draw first)
+      tickets.sort((a, b) => Number(b.drawId - a.drawId));
+
       setState((s) => ({ ...s, myTickets: tickets }));
     } catch (err) {
       console.error("Failed to fetch tickets:", err);
