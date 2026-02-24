@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { lamportsToSol } from "@/lib/solana";
+import { formatGameTokens } from "@/lib/solana";
 
 interface PotDisplayProps {
-  amountLamports: number;
+  /** Amount in $GAME base units (bigint or number). */
+  amount: number | bigint;
   label?: string;
   size?: "sm" | "md" | "lg";
 }
@@ -16,18 +17,19 @@ const SIZE_CLASSES = {
 };
 
 export function PotDisplay({
-  amountLamports,
+  amount,
   label = "Pot",
   size = "md",
 }: PotDisplayProps) {
-  const [displayValue, setDisplayValue] = useState(amountLamports);
-  const targetRef = useRef(amountLamports);
+  const numAmount = Number(amount);
+  const [displayValue, setDisplayValue] = useState(numAmount);
+  const targetRef = useRef(numAmount);
   const animationRef = useRef<number | null>(null);
 
   useEffect(() => {
-    targetRef.current = amountLamports;
+    targetRef.current = numAmount;
     const start = displayValue;
-    const diff = amountLamports - start;
+    const diff = numAmount - start;
     if (diff === 0) return;
 
     const duration = 400;
@@ -49,7 +51,9 @@ export function PotDisplay({
     return () => {
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
     };
-  }, [amountLamports]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [numAmount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const formatted = formatGameTokens(displayValue);
 
   return (
     <div className="flex flex-col items-center" aria-live="polite" aria-atomic="true">
@@ -58,9 +62,9 @@ export function PotDisplay({
       </span>
       <span
         className={`font-bold tabular-nums text-gold-primary ${SIZE_CLASSES[size]}`}
-        aria-label={`${label}: ${lamportsToSol(displayValue)} SOL`}
+        aria-label={`${label}: ${formatted} $GAME`}
       >
-        {lamportsToSol(displayValue)} SOL
+        {formatted} $GAME
       </span>
     </div>
   );

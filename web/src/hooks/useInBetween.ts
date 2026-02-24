@@ -8,14 +8,16 @@ import {
   Transaction,
   TransactionInstruction,
   SystemProgram,
-  LAMPORTS_PER_SOL,
   SYSVAR_SLOT_HASHES_PUBKEY,
 } from "@solana/web3.js";
 import {
   IN_BETWEEN_PROGRAM_ID,
   IN_BETWEEN_MAX_PLAYERS,
-  IN_BETWEEN_MIN_BUY_IN_LAMPORTS,
-  IN_BETWEEN_SKIP_FEE_LAMPORTS,
+  IN_BETWEEN_MIN_BUY_IN,
+  IN_BETWEEN_SKIP_FEE,
+  GAME_MINT,
+  TOKEN_2022_PROGRAM_ID,
+  GAME_TOKEN_DECIMALS,
 } from "@/constants";
 import {
   Table,
@@ -27,10 +29,13 @@ import {
   IDL,
   deriveTablePda,
   deriveTurnPda,
-  deriveEscrowPda,
+  deriveEscrowVaultPda,
   parseTable,
   parseTurn,
 } from "@/idl/in_between";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+
+const GAME_UNIT = 10 ** GAME_TOKEN_DECIMALS; // 1 $GAME in base units
 import { isInBetween, hitsPost, isPair } from "@/lib/cardUtils";
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
 
@@ -103,8 +108,8 @@ function getMockTables(walletKey?: PublicKey | null): Table[] {
     {
       tableId: BigInt(999),
       players: [me],
-      buyInAmount: BigInt(0.1 * LAMPORTS_PER_SOL),
-      pot: BigInt(0.1 * LAMPORTS_PER_SOL),
+      buyInAmount: BigInt(0.1 * GAME_UNIT),
+      pot: BigInt(0.1 * GAME_UNIT),
       currentTurnIndex: 0,
       state: TableState.Active,
       maxPlayers: 1,
@@ -115,8 +120,8 @@ function getMockTables(walletKey?: PublicKey | null): Table[] {
     {
       tableId: BigInt(1001),
       players: [MOCK_PK_1, MOCK_PK_2],
-      buyInAmount: BigInt(0.1 * LAMPORTS_PER_SOL),
-      pot: BigInt(0.2 * LAMPORTS_PER_SOL),
+      buyInAmount: BigInt(0.1 * GAME_UNIT),
+      pot: BigInt(0.2 * GAME_UNIT),
       currentTurnIndex: 0,
       state: TableState.WaitingForPlayers,
       maxPlayers: 4,
@@ -127,8 +132,8 @@ function getMockTables(walletKey?: PublicKey | null): Table[] {
     {
       tableId: BigInt(1002),
       players: [MOCK_PK_1, MOCK_PK_2, MOCK_PK_1],
-      buyInAmount: BigInt(0.5 * LAMPORTS_PER_SOL),
-      pot: BigInt(1.8 * LAMPORTS_PER_SOL),
+      buyInAmount: BigInt(0.5 * GAME_UNIT),
+      pot: BigInt(1.8 * GAME_UNIT),
       currentTurnIndex: 1,
       state: TableState.Active,
       maxPlayers: 6,
@@ -214,9 +219,9 @@ export function useInBetweenLobby() {
         return null;
       }
 
-      const buyInLamports = BigInt(Math.floor(buyInSol * LAMPORTS_PER_SOL));
-      if (buyInLamports < BigInt(IN_BETWEEN_MIN_BUY_IN_LAMPORTS)) {
-        showTxError(new Error(`Minimum buy-in is ${IN_BETWEEN_MIN_BUY_IN_LAMPORTS / LAMPORTS_PER_SOL} SOL`));
+      const buyInLamports = BigInt(Math.floor(buyInSol * GAME_UNIT));
+      if (buyInLamports < BigInt(IN_BETWEEN_MIN_BUY_IN)) {
+        showTxError(new Error(`Minimum buy-in is ${IN_BETWEEN_MIN_BUY_IN / GAME_UNIT} $GAME`));
         return null;
       }
 
@@ -243,14 +248,20 @@ export function useInBetweenLobby() {
 
         const tableId = randomTableId();
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowPda] = deriveEscrowPda(tableId, IN_BETWEEN_PROGRAM_ID);
+        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
+        const payerGameAta = getAssociatedTokenAddressSync(
+          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
+        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
           keys: [
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
-            { pubkey: escrowPda, isSigner: false, isWritable: true },
+            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
+            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
+            { pubkey: payerGameAta, isSigner: false, isWritable: true },
+            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
           ],
           data: Buffer.concat([
@@ -308,15 +319,20 @@ export function useInBetweenLobby() {
         }
 
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowPda] = deriveEscrowPda(tableId, IN_BETWEEN_PROGRAM_ID);
+        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
+        const payerGameAta = getAssociatedTokenAddressSync(
+          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
+        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
           keys: [
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
-            { pubkey: escrowPda, isSigner: false, isWritable: true },
-            { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
+            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
+            { pubkey: payerGameAta, isSigner: false, isWritable: true },
+            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
           ],
           data: Buffer.concat([
             getDiscriminator("join_table"),
@@ -392,8 +408,8 @@ export function useInBetweenTable(tableId: bigint | null) {
       const mockTable: Table = {
         tableId,
         players: [me],
-        buyInAmount: BigInt(0.1 * LAMPORTS_PER_SOL),
-        pot: BigInt(0.1 * LAMPORTS_PER_SOL),
+        buyInAmount: BigInt(0.1 * GAME_UNIT),
+        pot: BigInt(0.1 * GAME_UNIT),
         currentTurnIndex: 0,
         state: TableState.Active,
         maxPlayers: 1,
@@ -685,8 +701,11 @@ export function useInBetweenTable(tableId: bigint | null) {
         // === On-chain: place_bet with 2x pre-deposit + VRF request ===
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowPda] = deriveEscrowPda(tableId, IN_BETWEEN_PROGRAM_ID);
+        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [programIdentity] = deriveProgramIdentityPda(IN_BETWEEN_PROGRAM_ID);
+        const payerGameAta = getAssociatedTokenAddressSync(
+          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
+        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
@@ -694,7 +713,10 @@ export function useInBetweenTable(tableId: bigint | null) {
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
             { pubkey: turnPda, isSigner: false, isWritable: true },
-            { pubkey: escrowPda, isSigner: false, isWritable: true },
+            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
+            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
+            { pubkey: payerGameAta, isSigner: false, isWritable: true },
+            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: DEFAULT_QUEUE, isSigner: false, isWritable: true },
             { pubkey: programIdentity, isSigner: false, isWritable: false },
             { pubkey: VRF_PROGRAM_ID, isSigner: false, isWritable: false },
@@ -807,7 +829,7 @@ export function useInBetweenTable(tableId: bigint | null) {
       setState((s) => ({ ...s, betting: true }));
 
       try {
-        const skipFee = BigInt(IN_BETWEEN_SKIP_FEE_LAMPORTS);
+        const skipFee = BigInt(IN_BETWEEN_SKIP_FEE);
 
         if (!isProgramDeployed) {
           await new Promise((r) => setTimeout(r, 800));
@@ -849,7 +871,7 @@ export function useInBetweenTable(tableId: bigint | null) {
             };
           });
 
-          showTxSuccess(mockSig, "Turn skipped — 0.01 SOL penalty.");
+          showTxSuccess(mockSig, "Turn skipped — 0.01 $GAME penalty.");
 
           setTimeout(() => {
             setState((s) => {
@@ -882,8 +904,11 @@ export function useInBetweenTable(tableId: bigint | null) {
         // === On-chain: skip_turn (reuses same Turn PDA) ===
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowPda] = deriveEscrowPda(tableId, IN_BETWEEN_PROGRAM_ID);
+        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [programIdentity] = deriveProgramIdentityPda(IN_BETWEEN_PROGRAM_ID);
+        const payerGameAta = getAssociatedTokenAddressSync(
+          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
+        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
@@ -891,7 +916,10 @@ export function useInBetweenTable(tableId: bigint | null) {
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
             { pubkey: turnPda, isSigner: false, isWritable: true },
-            { pubkey: escrowPda, isSigner: false, isWritable: true },
+            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
+            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
+            { pubkey: payerGameAta, isSigner: false, isWritable: true },
+            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: DEFAULT_QUEUE, isSigner: false, isWritable: true },
             { pubkey: programIdentity, isSigner: false, isWritable: false },
             { pubkey: VRF_PROGRAM_ID, isSigner: false, isWritable: false },
@@ -908,7 +936,7 @@ export function useInBetweenTable(tableId: bigint | null) {
         const sig = await sendTransaction(tx, connection);
         await connection.confirmTransaction(sig, "confirmed");
         setState((s) => ({ ...s, lastBetSignature: sig }));
-        showTxSuccess(sig, "Turn skipped — 0.01 SOL penalty.");
+        showTxSuccess(sig, "Turn skipped — 0.01 $GAME penalty.");
         await fetchState();
       } catch (err) {
         showTxError(err);

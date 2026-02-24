@@ -1,7 +1,9 @@
 #![allow(unexpected_cfgs)]
 
 use anchor_lang::prelude::*;
-use anchor_lang::system_program;
+use anchor_spl::token_interface::{
+    self, CloseAccount, Mint, TokenAccount, TokenInterface, TransferChecked,
+};
 use ephemeral_vrf_sdk::anchor::vrf;
 use ephemeral_vrf_sdk::instructions::{
     create_request_randomness_ix, RequestRandomnessParams,
@@ -11,7 +13,7 @@ use ephemeral_vrf_sdk::types::SerializableAccountMeta;
 declare_id!("BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31");
 
 const MAX_PLAYERS: usize = 8;
-const SKIP_FEE_LAMPORTS: u64 = 10_000_000; // 0.01 SOL
+const SKIP_FEE: u64 = 10_000_000; // 0.01 $GAME (base units)
 const TABLE_ACCOUNT_SIZE: usize = 8  // discriminator
     + 8   // table_id
     + 4 + (32 * MAX_PLAYERS) // players vec
@@ -61,16 +63,19 @@ pub mod in_between {
         table.bump = ctx.bumps.table;
         table.turn_count = 0;
 
-        // Transfer buy-in from player to escrow
-        system_program::transfer(
+        // Transfer buy-in $GAME from player to escrow vault
+        token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.payer.to_account_info(),
-                    to: ctx.accounts.escrow.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.payer_game_account.to_account_info(),
+                    to: ctx.accounts.escrow_vault.to_account_info(),
+                    authority: ctx.accounts.payer.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
             ),
             buy_in_amount,
+            ctx.accounts.game_mint.decimals,
         )?;
 
         msg!("Table {} created by {}", table_id, ctx.accounts.payer.key());
@@ -94,16 +99,19 @@ pub mod in_between {
             InBetweenError::AlreadyJoined
         );
 
-        // Transfer buy-in
-        system_program::transfer(
+        // Transfer buy-in $GAME
+        token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.payer.to_account_info(),
-                    to: ctx.accounts.escrow.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.payer_game_account.to_account_info(),
+                    to: ctx.accounts.escrow_vault.to_account_info(),
+                    authority: ctx.accounts.payer.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
             ),
             table.buy_in_amount,
+            ctx.accounts.game_mint.decimals,
         )?;
 
         table.players.push(player);
@@ -114,7 +122,6 @@ pub mod in_between {
     }
 
     pub fn start_game(ctx: Context<StartGameCtx>, _table_id: u64) -> Result<()> {
-        // Validate & extract values before mutable borrows
         require!(
             ctx.accounts.table.state == TableState::WaitingForPlayers,
             InBetweenError::TableNotWaiting
@@ -131,11 +138,9 @@ pub mod in_between {
         let payer_key = ctx.accounts.payer.key();
         let queue_key = ctx.accounts.oracle_queue.key();
 
-        // Mutate table
         ctx.accounts.table.state = TableState::Active;
         ctx.accounts.table.current_turn_index = 0;
 
-        // Init first turn
         let turn = &mut ctx.accounts.turn;
         turn.table_id = tbl_id;
         turn.player = first_player;
@@ -146,7 +151,6 @@ pub mod in_between {
         turn.state = TurnState::WaitingForCards;
         turn.bump = ctx.bumps.turn;
 
-        // Request VRF for 2 cards
         let seed = vrf_seed(tbl_id, 0, 0);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
             payer: payer_key,
@@ -198,28 +202,32 @@ pub mod in_between {
         require!(bet_amount > 0, InBetweenError::InvalidBetAmount);
         require!(bet_amount <= ctx.accounts.table.pot, InBetweenError::BetExceedsPot);
 
-        // Extract values before mutable borrows
         let tbl_id = ctx.accounts.table.table_id;
         let turn_key = ctx.accounts.turn.key();
         let table_key = ctx.accounts.table.key();
-        let escrow_key = ctx.accounts.escrow.key();
+        let escrow_vault_key = ctx.accounts.escrow_vault.key();
+        let payer_game_key = ctx.accounts.payer_game_account.key();
+        let game_mint_key = ctx.accounts.game_mint.key();
+        let token_program_key = ctx.accounts.token_program.key();
         let payer_key = ctx.accounts.payer.key();
         let queue_key = ctx.accounts.oracle_queue.key();
 
-        // Pre-deposit 2x bet into escrow (worst case: post penalty)
+        // Pre-deposit 2x bet $GAME into escrow (worst case: post penalty)
         let deposit = bet_amount.checked_mul(2).unwrap();
-        system_program::transfer(
+        token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.payer.to_account_info(),
-                    to: ctx.accounts.escrow.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.payer_game_account.to_account_info(),
+                    to: ctx.accounts.escrow_vault.to_account_info(),
+                    authority: ctx.accounts.payer.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
             ),
             deposit,
+            ctx.accounts.game_mint.decimals,
         )?;
 
-        // Increment turn_count for unique VRF seed
         ctx.accounts.table.turn_count = ctx.accounts.table.turn_count.checked_add(1).unwrap();
         let turn_count = ctx.accounts.table.turn_count;
 
@@ -246,17 +254,22 @@ pub mod in_between {
                     is_writable: true,
                 },
                 SerializableAccountMeta {
-                    pubkey: escrow_key,
+                    pubkey: escrow_vault_key,
                     is_signer: false,
                     is_writable: true,
                 },
                 SerializableAccountMeta {
-                    pubkey: payer_key,
+                    pubkey: payer_game_key,
                     is_signer: false,
                     is_writable: true,
                 },
                 SerializableAccountMeta {
-                    pubkey: anchor_lang::system_program::ID,
+                    pubkey: game_mint_key,
+                    is_signer: false,
+                    is_writable: false,
+                },
+                SerializableAccountMeta {
+                    pubkey: token_program_key,
                     is_signer: false,
                     is_writable: false,
                 },
@@ -266,7 +279,7 @@ pub mod in_between {
         ctx.accounts
             .invoke_signed_vrf(&ctx.accounts.payer.to_account_info(), &ix)?;
 
-        msg!("Bet placed: {} lamports on table {}", bet_amount, tbl_id);
+        msg!("Bet placed: {} $GAME on table {}", bet_amount, tbl_id);
         Ok(())
     }
 
@@ -274,9 +287,8 @@ pub mod in_between {
         ctx: Context<CallbackResolveTurnCtx>,
         randomness: [u8; 32],
     ) -> Result<()> {
-        // Extract values we need for PDA signer seeds before mutable borrows
         let table_id = ctx.accounts.table.table_id;
-        let escrow_bump = ctx.bumps.escrow;
+        let table_bump = ctx.accounts.table.bump;
 
         let turn = &mut ctx.accounts.turn;
         let table = &mut ctx.accounts.table;
@@ -293,49 +305,46 @@ pub mod in_between {
         let is_between = card_three > low && card_three < high;
         let is_post = card_three == c1 || card_three == c2;
 
-        // Calculate refund from escrow to player
-        // Pre-deposited: 2 * bet
         let refund: u64;
         if is_between {
-            // Win: refund deposit + winnings = 2*bet + bet = 3*bet
             refund = bet.checked_mul(3).unwrap();
             table.pot = table.pot.checked_sub(bet).unwrap();
             msg!("WIN! Card {} is between {} and {}", card_three, c1, c2);
         } else if is_post {
-            // Post: no refund, pot gets 2*bet
             refund = 0;
             table.pot = table.pot.checked_add(bet.checked_mul(2).unwrap()).unwrap();
             msg!("POST! Card {} hits a post ({}, {})", card_three, c1, c2);
         } else {
-            // Loss: refund bet (keep one bet for the pot)
             refund = bet;
             table.pot = table.pot.checked_add(bet).unwrap();
             msg!("LOSS. Card {} is outside {} and {}", card_three, c1, c2);
         }
 
-        // Transfer refund from escrow to player via CPI with PDA signer seeds
+        // Transfer refund $GAME from escrow vault to player, signed by table PDA
         if refund > 0 {
             let table_id_bytes = table_id.to_le_bytes();
-            let escrow_seeds: &[&[u8]] = &[
-                b"escrow",
+            let table_seeds: &[&[u8]] = &[
+                b"table",
                 &table_id_bytes,
-                &[escrow_bump],
+                &[table_bump],
             ];
 
-            system_program::transfer(
+            token_interface::transfer_checked(
                 CpiContext::new_with_signer(
-                    ctx.accounts.system_program.to_account_info(),
-                    system_program::Transfer {
-                        from: ctx.accounts.escrow.to_account_info(),
-                        to: ctx.accounts.player.to_account_info(),
+                    ctx.accounts.token_program.to_account_info(),
+                    TransferChecked {
+                        from: ctx.accounts.escrow_vault.to_account_info(),
+                        to: ctx.accounts.player_game_account.to_account_info(),
+                        authority: ctx.accounts.table.to_account_info(),
+                        mint: ctx.accounts.game_mint.to_account_info(),
                     },
-                    &[escrow_seeds],
+                    &[table_seeds],
                 ),
                 refund,
+                ctx.accounts.game_mint.decimals,
             )?;
         }
 
-        // Advance turn
         let num_players = table.players.len() as u8;
         table.current_turn_index = (table.current_turn_index + 1) % num_players;
 
@@ -347,8 +356,6 @@ pub mod in_between {
         Ok(())
     }
 
-    /// Called by any player after a bet resolves (turn state == Resolved) to
-    /// deal the next hand. Resets the Turn PDA and requests VRF for new cards.
     pub fn deal_next(ctx: Context<DealNextCtx>, _table_id: u64) -> Result<()> {
         require!(ctx.accounts.table.state == TableState::Active, InBetweenError::GameNotActive);
         require!(ctx.accounts.turn.state == TurnState::Resolved, InBetweenError::TurnNotResolved);
@@ -360,11 +367,9 @@ pub mod in_between {
         let payer_key = ctx.accounts.payer.key();
         let queue_key = ctx.accounts.oracle_queue.key();
 
-        // Increment turn_count for unique VRF seed
         ctx.accounts.table.turn_count = ctx.accounts.table.turn_count.checked_add(1).unwrap();
         let turn_count = ctx.accounts.table.turn_count;
 
-        // Reset turn for next player
         let turn = &mut ctx.accounts.turn;
         turn.player = next_player;
         turn.card_one = 0;
@@ -373,7 +378,6 @@ pub mod in_between {
         turn.bet_amount = 0;
         turn.state = TurnState::WaitingForCards;
 
-        // Request VRF for 2 cards
         let seed = vrf_seed(tbl_id, turn_count, 0);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
             payer: payer_key,
@@ -398,7 +402,6 @@ pub mod in_between {
     }
 
     pub fn skip_turn(ctx: Context<SkipTurnCtx>, _table_id: u64) -> Result<()> {
-        // Validate before mutable borrows
         require!(ctx.accounts.table.state == TableState::Active, InBetweenError::GameNotActive);
         require!(
             ctx.accounts.turn.state == TurnState::CardsDealt,
@@ -409,7 +412,6 @@ pub mod in_between {
             InBetweenError::NotYourTurn
         );
 
-        // Extract values we need
         let tbl_id = ctx.accounts.table.table_id;
         let num_players = ctx.accounts.table.players.len() as u8;
         let cur_idx = ctx.accounts.table.current_turn_index;
@@ -419,26 +421,27 @@ pub mod in_between {
         let payer_key = ctx.accounts.payer.key();
         let queue_key = ctx.accounts.oracle_queue.key();
 
-        // Pay skip fee
-        system_program::transfer(
+        // Pay skip fee in $GAME
+        token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.payer.to_account_info(),
-                    to: ctx.accounts.escrow.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.payer_game_account.to_account_info(),
+                    to: ctx.accounts.escrow_vault.to_account_info(),
+                    authority: ctx.accounts.payer.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
             ),
-            SKIP_FEE_LAMPORTS,
+            SKIP_FEE,
+            ctx.accounts.game_mint.decimals,
         )?;
 
-        ctx.accounts.table.pot = ctx.accounts.table.pot.checked_add(SKIP_FEE_LAMPORTS).unwrap();
+        ctx.accounts.table.pot = ctx.accounts.table.pot.checked_add(SKIP_FEE).unwrap();
         ctx.accounts.table.current_turn_index = next_idx;
 
-        // Increment turn_count for unique VRF seed
         ctx.accounts.table.turn_count = ctx.accounts.table.turn_count.checked_add(1).unwrap();
         let turn_count = ctx.accounts.table.turn_count;
 
-        // Reset the same Turn PDA for next player
         let turn = &mut ctx.accounts.turn;
         turn.player = next_player;
         turn.card_one = 0;
@@ -447,7 +450,6 @@ pub mod in_between {
         turn.bet_amount = 0;
         turn.state = TurnState::WaitingForCards;
 
-        // Request VRF for next deal
         let seed = vrf_seed(tbl_id, turn_count, 0);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
             payer: payer_key,
@@ -478,28 +480,45 @@ pub mod in_between {
             InBetweenError::GameNotFinished
         );
 
-        // Return remaining escrow lamports to the closer (host) via CPI with PDA signer
-        let escrow_lamports = ctx.accounts.escrow.to_account_info().lamports();
-        if escrow_lamports > 0 {
-            let table_id_bytes = table.table_id.to_le_bytes();
-            let escrow_seeds: &[&[u8]] = &[
-                b"escrow",
-                &table_id_bytes,
-                &[ctx.bumps.escrow],
-            ];
+        let table_id_bytes = table.table_id.to_le_bytes();
+        let table_bump = table.bump;
+        let table_seeds: &[&[u8]] = &[
+            b"table",
+            &table_id_bytes,
+            &[table_bump],
+        ];
 
-            system_program::transfer(
+        // Transfer remaining $GAME from escrow vault to host
+        let vault_balance = ctx.accounts.escrow_vault.amount;
+        if vault_balance > 0 {
+            token_interface::transfer_checked(
                 CpiContext::new_with_signer(
-                    ctx.accounts.system_program.to_account_info(),
-                    system_program::Transfer {
-                        from: ctx.accounts.escrow.to_account_info(),
-                        to: ctx.accounts.payer.to_account_info(),
+                    ctx.accounts.token_program.to_account_info(),
+                    TransferChecked {
+                        from: ctx.accounts.escrow_vault.to_account_info(),
+                        to: ctx.accounts.host_game_account.to_account_info(),
+                        authority: ctx.accounts.table.to_account_info(),
+                        mint: ctx.accounts.game_mint.to_account_info(),
                     },
-                    &[escrow_seeds],
+                    &[table_seeds],
                 ),
-                escrow_lamports,
+                vault_balance,
+                ctx.accounts.game_mint.decimals,
             )?;
         }
+
+        // Close the escrow vault token account, reclaim rent to payer
+        token_interface::close_account(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                CloseAccount {
+                    account: ctx.accounts.escrow_vault.to_account_info(),
+                    destination: ctx.accounts.payer.to_account_info(),
+                    authority: ctx.accounts.table.to_account_info(),
+                },
+                &[table_seeds],
+            ),
+        )?;
 
         msg!("Table {} closed", table.table_id);
         Ok(())
@@ -581,14 +600,31 @@ pub struct CreateTableCtx<'info> {
     )]
     pub table: Account<'info, Table>,
 
-    /// CHECK: Escrow PDA that holds SOL — just a system-owned account
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Escrow vault token account — holds $GAME, authority = table PDA
     #[account(
-        mut,
-        seeds = [b"escrow", table_id.to_le_bytes().as_ref()],
+        init,
+        payer = payer,
+        token::mint = game_mint,
+        token::authority = table,
+        token::token_program = token_program,
+        seeds = [b"escrow_vault", table_id.to_le_bytes().as_ref()],
         bump,
     )]
-    pub escrow: SystemAccount<'info>,
+    pub escrow_vault: InterfaceAccount<'info, TokenAccount>,
 
+    /// Player's $GAME token account
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::authority = payer,
+        token::token_program = token_program,
+    )]
+    pub payer_game_account: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
 }
 
@@ -605,15 +641,30 @@ pub struct JoinTableCtx<'info> {
     )]
     pub table: Account<'info, Table>,
 
-    /// CHECK: Escrow PDA
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Escrow vault token account
     #[account(
         mut,
-        seeds = [b"escrow", table.table_id.to_le_bytes().as_ref()],
+        token::mint = game_mint,
+        token::authority = table,
+        token::token_program = token_program,
+        seeds = [b"escrow_vault", table.table_id.to_le_bytes().as_ref()],
         bump,
     )]
-    pub escrow: SystemAccount<'info>,
+    pub escrow_vault: InterfaceAccount<'info, TokenAccount>,
 
-    pub system_program: Program<'info, System>,
+    /// Player's $GAME token account
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::authority = payer,
+        token::token_program = token_program,
+    )]
+    pub payer_game_account: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
 }
 
 #[vrf]
@@ -674,13 +725,30 @@ pub struct PlaceBetCtx<'info> {
     )]
     pub turn: Account<'info, Turn>,
 
-    /// CHECK: Escrow PDA
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Escrow vault token account
     #[account(
         mut,
-        seeds = [b"escrow", table.table_id.to_le_bytes().as_ref()],
+        token::mint = game_mint,
+        token::authority = table,
+        token::token_program = token_program,
+        seeds = [b"escrow_vault", table.table_id.to_le_bytes().as_ref()],
         bump,
     )]
-    pub escrow: SystemAccount<'info>,
+    pub escrow_vault: InterfaceAccount<'info, TokenAccount>,
+
+    /// Player's $GAME token account
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::authority = payer,
+        token::token_program = token_program,
+    )]
+    pub payer_game_account: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Oracle queue for VRF
     #[account(mut)]
@@ -698,19 +766,22 @@ pub struct CallbackResolveTurnCtx<'info> {
     #[account(mut)]
     pub table: Account<'info, Table>,
 
-    /// CHECK: Escrow PDA for SOL refund transfers — validated by seeds
+    /// Escrow vault token account — validated by seeds
     #[account(
         mut,
-        seeds = [b"escrow", table.table_id.to_le_bytes().as_ref()],
+        seeds = [b"escrow_vault", table.table_id.to_le_bytes().as_ref()],
         bump,
     )]
-    pub escrow: AccountInfo<'info>,
+    pub escrow_vault: InterfaceAccount<'info, TokenAccount>,
 
-    /// CHECK: Player wallet to receive refund
+    /// Player's $GAME token account to receive refund
     #[account(mut)]
-    pub player: AccountInfo<'info>,
+    pub player_game_account: InterfaceAccount<'info, TokenAccount>,
 
-    pub system_program: Program<'info, System>,
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    pub token_program: Interface<'info, TokenInterface>,
 }
 
 #[vrf]
@@ -760,13 +831,30 @@ pub struct SkipTurnCtx<'info> {
     )]
     pub turn: Account<'info, Turn>,
 
-    /// CHECK: Escrow PDA
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Escrow vault token account
     #[account(
         mut,
-        seeds = [b"escrow", table.table_id.to_le_bytes().as_ref()],
+        token::mint = game_mint,
+        token::authority = table,
+        token::token_program = token_program,
+        seeds = [b"escrow_vault", table.table_id.to_le_bytes().as_ref()],
         bump,
     )]
-    pub escrow: SystemAccount<'info>,
+    pub escrow_vault: InterfaceAccount<'info, TokenAccount>,
+
+    /// Player's $GAME token account
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::authority = payer,
+        token::token_program = token_program,
+    )]
+    pub payer_game_account: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
 
     /// CHECK: Oracle queue for VRF
     #[account(mut)]
@@ -787,15 +875,29 @@ pub struct CloseTableCtx<'info> {
     )]
     pub table: Account<'info, Table>,
 
-    /// CHECK: Escrow PDA
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Escrow vault token account
     #[account(
         mut,
-        seeds = [b"escrow", table.table_id.to_le_bytes().as_ref()],
+        token::mint = game_mint,
+        token::authority = table,
+        token::token_program = token_program,
+        seeds = [b"escrow_vault", table.table_id.to_le_bytes().as_ref()],
         bump,
     )]
-    pub escrow: AccountInfo<'info>,
+    pub escrow_vault: InterfaceAccount<'info, TokenAccount>,
 
-    pub system_program: Program<'info, System>,
+    /// Host's $GAME token account to receive remaining tokens
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::token_program = token_program,
+    )]
+    pub host_game_account: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
 }
 
 // ---------------------------------------------------------------------------

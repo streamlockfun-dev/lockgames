@@ -18,9 +18,20 @@ export const LOTTERY_PROGRAM_ID = new PublicKey(
     "11111111111111111111111111111111"
 );
 
-export const BACCARAT_PROGRAM_ID = new PublicKey(
-  process.env.NEXT_PUBLIC_BACCARAT_PROGRAM_ID ||
-    "9Yumkq4NrNGSfwukS37P9tbrvDFfEvUTRG1CjCk9BEbs"
+export const STAKING_PROGRAM_ID = new PublicKey(
+  process.env.NEXT_PUBLIC_STAKING_PROGRAM_ID ||
+    "11111111111111111111111111111111"
+);
+
+// $GAME token mint (created by the staking program, Token-2022)
+export const GAME_MINT = new PublicKey(
+  process.env.NEXT_PUBLIC_GAME_MINT ||
+    "11111111111111111111111111111111"
+);
+
+// Token-2022 program
+export const TOKEN_2022_PROGRAM_ID = new PublicKey(
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 );
 
 // MagicBlock Delegation Program
@@ -79,7 +90,6 @@ export const ER_VALIDATORS = {
 export const ER_REGION =
   (process.env.NEXT_PUBLIC_ER_REGION as "asia" | "eu" | "us") || "us";
 
-// Get the active ER validator based on cluster + region
 export function getErValidator() {
   const validators =
     CLUSTER === "mainnet-beta"
@@ -88,23 +98,18 @@ export function getErValidator() {
   return validators[ER_REGION];
 }
 
-// Lottery constants
-export const LOTTERY_TICKET_PRICE_LAMPORTS = 10_000_000; // 0.01 SOL
+// Lottery constants (in $GAME base units, assumes 9 decimals like SOL)
+export const LOTTERY_TICKET_PRICE = 10_000_000; // 0.01 $GAME
 export const LOTTERY_NUMBERS_COUNT = 6;
 export const LOTTERY_MAX_NUMBER = 49;
 export const LOTTERY_DRAW_INTERVAL_SECONDS = 5 * 60; // 5 minutes
 export const LOTTERY_CLAIM_WINDOW_SECONDS = 72 * 60 * 60; // 72 hours
 
-// In-Between constants
+// In-Between constants (in $GAME base units)
 export const IN_BETWEEN_MAX_PLAYERS = 8;
-export const IN_BETWEEN_MIN_BUY_IN_LAMPORTS = 100_000_000; // 0.1 SOL
+export const IN_BETWEEN_MIN_BUY_IN = 100_000_000; // 0.1 $GAME
 export const IN_BETWEEN_TURN_TIMEOUT_SECONDS = 60;
-export const IN_BETWEEN_SKIP_FEE_LAMPORTS = 10_000_000; // 0.01 SOL
+export const IN_BETWEEN_SKIP_FEE = 10_000_000; // 0.01 $GAME
 
-// Baccarat constants
-export const BACCARAT_MAX_PLAYERS = 7;
-export const BACCARAT_DECISION_TIMEOUT_SECONDS = 30;
-export const BACCARAT_EMERGENCY_TIMEOUT_SECONDS = 300; // 5 minutes
-export const BACCARAT_MIN_BET_LAMPORTS = 10_000_000; // 0.01 SOL
-export const BACCARAT_DEFAULT_MAX_BET_LAMPORTS = 1_000_000_000; // 1 SOL
-export const BACCARAT_DEALER_DRAW_THRESHOLD = 5; // dealer draws if score < 5
+// Display decimals for $GAME (matches token mint decimals)
+export const GAME_TOKEN_DECIMALS = 9;

@@ -1,20 +1,21 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { LAMPORTS_PER_SOL } from "@solana/web3.js";
-import { lamportsToSol } from "@/lib/solana";
+import { formatGameTokens } from "@/lib/solana";
+import { GAME_TOKEN_DECIMALS } from "@/constants";
 
-const MIN_BET_SOL = 0.01;
-const MIN_BET_LAMPORTS = MIN_BET_SOL * LAMPORTS_PER_SOL;
+const GAME_UNIT = 10 ** GAME_TOKEN_DECIMALS;
+const MIN_BET_DISPLAY = 0.01;
+const MIN_BET_UNITS = MIN_BET_DISPLAY * GAME_UNIT;
 
 interface BetSliderProps {
-  maxBet: bigint; // pot in lamports
+  maxBet: bigint; // pot in $GAME base units
   onPlaceBet: (amount: bigint, direction?: "up" | "down") => void;
   onSkip: () => void;
   disabled?: boolean;
   betting?: boolean;
   isPair?: boolean;
-  initialBet?: number; // cached lamports from previous round
+  initialBet?: number; // cached $GAME base units from previous round
 }
 
 export function BetSlider({
@@ -27,7 +28,7 @@ export function BetSlider({
   initialBet,
 }: BetSliderProps) {
   const maxNumber = Number(maxBet);
-  const minBet = Math.min(MIN_BET_LAMPORTS, maxNumber);
+  const minBet = Math.min(MIN_BET_UNITS, maxNumber);
   const [value, setValue] = useState(() => {
     if (initialBet != null) {
       return Math.min(Math.max(initialBet, minBet), maxNumber);
@@ -57,28 +58,28 @@ export function BetSlider({
     onPlaceBet(BigInt(value));
   }, [value, onPlaceBet]);
 
-  const maxSol = maxNumber / LAMPORTS_PER_SOL;
+  const maxDisplay = maxNumber / GAME_UNIT;
 
   const clampAndSetBet = useCallback(
     (raw: string) => {
       const parsed = parseFloat(raw);
-      if (isNaN(parsed) || parsed < MIN_BET_SOL) {
-        setValue(Math.max(minBet, Math.round(MIN_BET_SOL * LAMPORTS_PER_SOL)));
-      } else if (parsed > maxSol) {
+      if (isNaN(parsed) || parsed < MIN_BET_DISPLAY) {
+        setValue(Math.max(minBet, Math.round(MIN_BET_DISPLAY * GAME_UNIT)));
+      } else if (parsed > maxDisplay) {
         setValue(maxNumber);
         setShowPostWarning(true);
       } else {
-        setValue(Math.round(parsed * LAMPORTS_PER_SOL));
+        setValue(Math.round(parsed * GAME_UNIT));
         setShowPostWarning(false);
       }
       setIsEditingBet(false);
     },
-    [maxSol, maxNumber, minBet]
+    [maxDisplay, maxNumber, minBet]
   );
 
   const startEditing = useCallback(() => {
     if (disabled || betting) return;
-    setInputValue((value / LAMPORTS_PER_SOL).toFixed(2));
+    setInputValue((value / GAME_UNIT).toFixed(2));
     setIsEditingBet(true);
     // Focus after React renders the input
     requestAnimationFrame(() => inputRef.current?.select());
@@ -124,7 +125,7 @@ export function BetSlider({
                 onBlur={handleInputBlur}
                 className="w-24 rounded border border-gold-primary bg-bg-surface px-2 py-0.5 text-right font-mono text-lg font-bold text-gold-primary outline-none focus-visible:ring-2 focus-visible:ring-gold-primary"
               />
-              <span className="font-mono text-lg font-bold text-gold-primary">SOL</span>
+              <span className="font-mono text-lg font-bold text-gold-primary">$GAME</span>
             </div>
           ) : (
             <button
@@ -134,7 +135,7 @@ export function BetSlider({
               className="cursor-text font-mono text-lg font-bold text-gold-primary underline decoration-gold-primary/30 decoration-dashed underline-offset-4 transition-colors hover:decoration-gold-primary disabled:cursor-default disabled:no-underline"
               title="Click to type a custom amount"
             >
-              {lamportsToSol(value)} SOL
+              {formatGameTokens(value)} $GAME
             </button>
           )}
         </div>
@@ -150,13 +151,13 @@ export function BetSlider({
           aria-valuemin={minBet}
           aria-valuemax={maxNumber}
           aria-valuenow={value}
-          aria-valuetext={`${lamportsToSol(value)} SOL`}
+          aria-valuetext={`${formatGameTokens(value)} $GAME`}
           className="bet-slider w-full"
           style={{ "--slider-progress": `${percentage}%` } as React.CSSProperties}
         />
         <div className="flex justify-between text-[10px] text-text-muted">
-          <span>{MIN_BET_SOL} SOL</span>
-          <span>{lamportsToSol(maxNumber)} SOL</span>
+          <span>{MIN_BET_DISPLAY} $GAME</span>
+          <span>{formatGameTokens(maxNumber)} $GAME</span>
         </div>
       </div>
 
@@ -200,7 +201,7 @@ export function BetSlider({
           onClick={onSkip}
           disabled={disabled || betting}
           className="rounded-lg border border-text-muted px-3 py-2.5 text-sm font-bold text-text-muted transition-colors hover:bg-text-muted/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary sm:px-4"
-          title="Skip this round — pay 0.01 SOL penalty"
+          title="Skip this round — pay 0.01 $GAME penalty"
         >
           Skip
         </button>
@@ -215,9 +216,8 @@ export function BetSlider({
 
       {/* Fee breakdown — collapsible */}
       {(() => {
-        const betNum = parseFloat(lamportsToSol(value));
-        const betSol = betNum.toFixed(2);
-        const depositSol = (betNum * 2).toFixed(2);
+        const betDisplay = formatGameTokens(value);
+        const depositDisplay = formatGameTokens(value * 2);
         return (
           <details className="group rounded-lg border border-border/50 bg-bg-surface text-xs text-text-muted">
             <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 font-semibold text-text-primary text-[11px] uppercase tracking-wide select-none [&::-webkit-details-marker]:hidden">
@@ -238,7 +238,7 @@ export function BetSlider({
             <div className="space-y-1.5 border-t border-border/50 px-3 py-2.5">
               <div className="flex justify-between">
                 <span>Pre-deposit held in escrow</span>
-                <span className="font-mono text-text-primary">{depositSol} SOL</span>
+                <span className="font-mono text-text-primary">{depositDisplay} $GAME</span>
               </div>
               <p className="text-[10px] leading-tight">
                 2x your bet is held in escrow until the card is drawn. Your net result:
@@ -246,17 +246,17 @@ export function BetSlider({
               <div className="grid grid-cols-[auto_1fr_auto] gap-x-2 gap-y-0.5 text-[10px]">
                 <span className="text-green-win">Win</span>
                 <span>{isPair ? "Correct guess (Up/Down)" : "3rd card lands between"}</span>
-                <span className="font-mono text-green-win">+{betSol} SOL</span>
+                <span className="font-mono text-green-win">+{betDisplay} $GAME</span>
                 <span className="text-red-light">Loss</span>
                 <span>{isPair ? "Wrong guess" : "3rd card lands outside"}</span>
-                <span className="font-mono text-red-light">-{betSol} SOL</span>
+                <span className="font-mono text-red-light">-{betDisplay} $GAME</span>
                 <span className="text-red-light">{isPair ? "Match" : "Post"}</span>
                 <span>{isPair ? "3rd card matches pair value" : "3rd card matches boundary"}</span>
-                <span className="font-mono text-red-light">-{depositSol} SOL</span>
+                <span className="font-mono text-red-light">-{depositDisplay} $GAME</span>
               </div>
               <div className="border-t border-border/50 pt-1.5 flex justify-between">
                 <span>Skip penalty (instead of betting)</span>
-                <span className="font-mono text-text-primary">0.01 SOL</span>
+                <span className="font-mono text-text-primary">0.01 $GAME</span>
               </div>
             </div>
           </details>

@@ -1,5 +1,5 @@
-import { Connection, LAMPORTS_PER_SOL } from "@solana/web3.js";
-import { RPC_ENDPOINT, getErValidator } from "@/constants";
+import { Connection } from "@solana/web3.js";
+import { RPC_ENDPOINT, getErValidator, GAME_TOKEN_DECIMALS } from "@/constants";
 
 // Base layer connection (Solana mainnet/devnet)
 let _baseConnection: Connection | null = null;
@@ -23,14 +23,16 @@ export function getErConnection(): Connection {
   return _erConnection;
 }
 
-// Format lamports to SOL with fixed decimals
-export function lamportsToSol(lamports: number, decimals = 2): string {
-  return (lamports / LAMPORTS_PER_SOL).toFixed(decimals);
+// Format $GAME base units to human-readable amount
+export function formatGameTokens(baseUnits: number | bigint, decimals = 2): string {
+  const divisor = 10 ** GAME_TOKEN_DECIMALS;
+  const value = Number(baseUnits) / divisor;
+  return value.toFixed(decimals);
 }
 
-// Format SOL amount for display
-export function formatSol(sol: number, decimals = 2): string {
-  return sol.toFixed(decimals);
+// Format $GAME amount for display with symbol
+export function formatGameDisplay(baseUnits: number | bigint, decimals = 2): string {
+  return `${formatGameTokens(baseUnits, decimals)} $GAME`;
 }
 
 // Truncate a public key for display: "Ab12...Yz89"

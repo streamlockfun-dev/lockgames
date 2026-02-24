@@ -7,7 +7,7 @@ const GAMES = [
   {
     title: "In-Between",
     description:
-      "Multiplayer card game — bet on whether a third card falls between two dealt cards. Join a table, build the pot, and test your luck.",
+      "Multiplayer card game — bet $GAME on whether a third card falls between two dealt cards. Join a table, build the pot, and test your luck.",
     href: "/games/in-between",
     icon: "\u{1F0CF}",
     accentColor: "red" as const,
@@ -19,7 +19,7 @@ const GAMES = [
   {
     title: "TOTO Lottery",
     description:
-      "Daily lottery — pick 6 numbers from 1–49. Provably fair VRF draw every day. Match numbers to win from the prize pool.",
+      "Daily lottery — pick 6 numbers from 1–49. Provably fair VRF draw every day. Match numbers to win $GAME from the prize pool.",
     href: "/games/lottery",
     icon: "\u{1F3B1}",
     accentColor: "gold" as const,
@@ -29,15 +29,15 @@ const GAMES = [
     ],
   },
   {
-    title: "Baccarat CNY",
+    title: "$LOCK → $GAME",
     description:
-      "Social baccarat with rotating Banker. Bet on Player, Banker, or Tie. Hidden hands revealed via TEE. Pair bonuses and Natural 9 payouts.",
-    href: "/games/baccarat",
-    icon: "\u{1F004}",
-    accentColor: "red" as const,
+      "Convert your $LOCK tokens to $GAME (and back) 1:1. $GAME is the in-game currency used for all betting across Lock Games.",
+    href: "/staking",
+    icon: "\u{1F504}",
+    accentColor: "gold" as const,
     stats: [
-      { label: "Tables Open", value: "—" },
-      { label: "Top Streak", value: "—" },
+      { label: "Rate", value: "1:1" },
+      { label: "Two-Way", value: "Yes" },
     ],
   },
 ];
@@ -66,8 +66,7 @@ export default function LobbyPage() {
           </h2>
           <p className="mx-auto mt-2 max-w-lg text-sm text-text-muted sm:mt-3 sm:text-base">
             Provably fair games on Solana. Every card draw, every lottery number
-            — verified on-chain with MagicBlock VRF. Zero-fee gameplay via
-            Ephemeral Rollups.
+            — verified on-chain with MagicBlock VRF. Bet with $GAME tokens.
           </p>
         </div>
       </section>

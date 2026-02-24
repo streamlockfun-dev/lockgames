@@ -50,7 +50,7 @@ function sortTables(tables: Table[], sort: SortOption): Table[] {
   }
 }
 import { deriveSuit } from "@/lib/cardUtils";
-import { lamportsToSol } from "@/lib/solana";
+import { formatGameTokens } from "@/lib/solana";
 
 export default function InBetweenPage() {
   return (
@@ -248,7 +248,7 @@ function InBetweenContent() {
                 <div className="rounded-xl border border-border bg-bg-card p-4 flex flex-col sm:flex-row gap-4 sm:gap-6 items-stretch">
                   <div className="flex-shrink-0 sm:border-r sm:border-border sm:pr-6">
                     <PotDisplay
-                      amountLamports={Number(game.table.pot)}
+                      amount={game.table.pot}
                       label="Pot"
                       size="sm"
                     />
@@ -270,7 +270,7 @@ function InBetweenContent() {
                     </p>
                     <p className="mb-4 text-sm text-text-muted">
                       {game.table.players.length}/{game.table.maxPlayers} players
-                      joined. Buy-in: {lamportsToSol(Number(game.table.buyInAmount))} SOL
+                      joined. Buy-in: {formatGameTokens(Number(game.table.buyInAmount))} $GAME
                     </p>
                     {publicKey &&
                       game.table.players[0]?.equals(publicKey) && (
@@ -480,7 +480,7 @@ function InBetweenContent() {
                               Bet Placed
                             </p>
                             <p className="font-mono text-2xl font-bold text-gold-primary">
-                              {lamportsToSol(Number(game.currentTurn.betAmount))} SOL
+                              {formatGameTokens(Number(game.currentTurn.betAmount))} $GAME
                             </p>
                             <p className="text-xs text-text-muted animate-pulse">
                               Drawing third card...
@@ -500,11 +500,11 @@ function InBetweenContent() {
                           </div>
                         )}
 
-                        {/* Resolved — show result (You won/lost x SOL) + txn hash + deal next */}
+                        {/* Resolved — show result (You won/lost x $GAME) + txn hash + deal next */}
                         {game.currentTurn.state === TurnState.Resolved &&
                           game.table.state === TableState.Active && (() => {
                             const turn = game.currentTurn;
-                            const betSol = lamportsToSol(Number(turn.betAmount));
+                            const betDisplay = formatGameTokens(Number(turn.betAmount));
                             const isMyResolvedTurn =
                               publicKey != null && turn.player.equals(publicKey);
                             const cardThree = turn.cardThree;
@@ -516,8 +516,8 @@ function InBetweenContent() {
                             const latestLog = game.turnLog[0];
                             const won = latestLog?.outcome === "win";
                             const lost = !won;
-                            const lostAmountSol =
-                              post ? (Number(turn.betAmount) * 2) / 1e9 : Number(turn.betAmount) / 1e9;
+                            const lostAmountDisplay =
+                              post ? formatGameTokens(Number(turn.betAmount) * 2) : formatGameTokens(Number(turn.betAmount));
                             return (
                               <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
                                 <div>
@@ -525,11 +525,11 @@ function InBetweenContent() {
                                     <>
                                       {won ? (
                                         <p className="font-mono text-2xl font-bold text-green-win">
-                                          You won {betSol} SOL
+                                          You won {betDisplay} $GAME
                                         </p>
                                       ) : (
                                         <p className="font-mono text-2xl font-bold text-red-light">
-                                          You lost {lostAmountSol.toFixed(2)} SOL
+                                          You lost {lostAmountDisplay} $GAME
                                           {post ? " (hit the post)" : ""}
                                         </p>
                                       )}
@@ -546,7 +546,7 @@ function InBetweenContent() {
                                     </>
                                   ) : (
                                     <p className="text-sm text-text-muted">
-                                      Bet resolved: {betSol} SOL
+                                      Bet resolved: {betDisplay} $GAME
                                       {cardThree != null
                                         ? won
                                           ? " — won"
@@ -768,7 +768,7 @@ function YourWinnings({
     ? turnLog.filter((e) => e.player.equals(currentPlayer))
     : [];
 
-  let netLamports = 0;
+  let netUnits = 0;
   let wins = 0;
   let losses = 0;
 
@@ -776,24 +776,24 @@ function YourWinnings({
     const amt = Number(entry.betAmount);
     switch (entry.outcome) {
       case "win":
-        netLamports += amt;
+        netUnits += amt;
         wins++;
         break;
       case "loss":
-        netLamports -= amt;
+        netUnits -= amt;
         losses++;
         break;
       case "post":
-        netLamports -= amt * 2;
+        netUnits -= amt * 2;
         losses++;
         break;
     }
   }
 
-  const netSol = netLamports / 1e9;
-  const isPositive = netLamports > 0;
-  const isNegative = netLamports < 0;
-  const buyInSol = buyIn / 1e9;
+  const netDisplay = formatGameTokens(Math.abs(netUnits));
+  const isPositive = netUnits > 0;
+  const isNegative = netUnits < 0;
+  const buyInDisplay = formatGameTokens(buyIn);
 
   return (
     <div className="rounded-xl border border-border bg-bg-card p-5 flex flex-col">
@@ -813,8 +813,8 @@ function YourWinnings({
                 : "text-text-primary"
           }`}
         >
-          {isPositive ? "+" : ""}
-          {netSol.toFixed(3)} SOL
+          {isPositive ? "+" : isNegative ? "-" : ""}
+          {netDisplay} $GAME
         </p>
       </div>
 
@@ -837,7 +837,7 @@ function YourWinnings({
       <div className="border-t border-border pt-3">
         <div className="flex items-center justify-between text-xs">
           <span className="text-text-muted">Buy-in</span>
-          <span className="font-mono text-text-primary">{buyInSol.toFixed(2)} SOL</span>
+          <span className="font-mono text-text-primary">{buyInDisplay} $GAME</span>
         </div>
         <div className="mt-1.5 flex items-center justify-between text-xs">
           <span className="text-text-muted">Rounds played</span>

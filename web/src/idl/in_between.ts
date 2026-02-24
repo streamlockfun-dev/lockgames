@@ -25,8 +25,8 @@ export enum TurnState {
 export interface Table {
   tableId: bigint;
   players: PublicKey[];
-  buyInAmount: bigint; // lamports
-  pot: bigint; // lamports
+  buyInAmount: bigint; // $GAME base units
+  pot: bigint; // $GAME base units
   currentTurnIndex: number;
   state: TableState;
   maxPlayers: number;
@@ -41,7 +41,7 @@ export interface Turn {
   cardOne: number; // 1–13
   cardTwo: number; // 1–13
   cardThree: number | null;
-  betAmount: bigint; // lamports
+  betAmount: bigint; // $GAME base units
   state: TurnState;
   bump: number;
 }
@@ -84,14 +84,23 @@ export function deriveTurnPda(
   );
 }
 
-export function deriveEscrowPda(
+/** Escrow vault token account PDA (holds $GAME tokens) */
+export function deriveEscrowVaultPda(
   tableId: bigint,
   programId: PublicKey
 ): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
-    [Buffer.from("escrow"), Buffer.from(new BigUint64Array([tableId]).buffer)],
+    [Buffer.from("escrow_vault"), Buffer.from(new BigUint64Array([tableId]).buffer)],
     programId
   );
+}
+
+/** @deprecated Use deriveEscrowVaultPda instead */
+export function deriveEscrowPda(
+  tableId: bigint,
+  programId: PublicKey
+): [PublicKey, number] {
+  return deriveEscrowVaultPda(tableId, programId);
 }
 
 // ---------------------------------------------------------------------------

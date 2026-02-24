@@ -8,14 +8,16 @@ import {
   TransactionInstruction,
   SystemProgram,
   SYSVAR_SLOT_HASHES_PUBKEY,
-  LAMPORTS_PER_SOL,
 } from "@solana/web3.js";
 import {
   LOTTERY_PROGRAM_ID,
-  LOTTERY_TICKET_PRICE_LAMPORTS,
+  LOTTERY_TICKET_PRICE,
   LOTTERY_NUMBERS_COUNT,
   LOTTERY_MAX_NUMBER,
   LOTTERY_DRAW_INTERVAL_SECONDS,
+  GAME_MINT,
+  TOKEN_2022_PROGRAM_ID,
+  GAME_TOKEN_DECIMALS,
 } from "@/constants";
 import {
   DrawState,
@@ -26,9 +28,14 @@ import {
   deriveDrawStatePda,
   deriveTicketPda,
   derivePoolVaultPda,
-  deriveTreasuryPda,
-  deriveReservePda,
+  deriveTreasuryVaultPda,
+  deriveReserveVaultPda,
+  deriveVaultConfigPda,
+  deriveVaultAuthorityPda,
 } from "@/idl/lottery";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+
+const GAME_UNIT = 10 ** GAME_TOKEN_DECIMALS;
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
 
 const VRF_PROGRAM_ID = new PublicKey("Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz");
@@ -65,7 +72,7 @@ const MOCK_PREVIOUS_DRAW: DrawState = {
   drawId: BigInt(1041),
   drawTimestamp: Math.floor(Date.now() / 1000) - LOTTERY_DRAW_INTERVAL_SECONDS,
   ticketCount: BigInt(124),
-  prizePool: BigInt(12.4 * LAMPORTS_PER_SOL),
+  prizePool: BigInt(12.4 * GAME_UNIT),
   winningNumbers: [3, 11, 22, 35, 41, 47, 18],
   state: DrawPhase.Claiming,
   bump: 0,
@@ -79,8 +86,8 @@ export interface LotteryState {
   currentDraw: DrawState | null;
   previousDraw: DrawState | null;
   myTickets: Ticket[];
-  /** Actual lamport balance of the shared pool vault PDA (includes rollover). */
-  poolVaultBalance: number;
+  /** Actual $GAME token balance of the shared pool vault (includes rollover). */
+  poolVaultBalance: bigint;
   loading: boolean;
   buying: boolean;
   triggering: boolean;
@@ -95,7 +102,7 @@ export function useLottery() {
     currentDraw: null,
     previousDraw: null,
     myTickets: [],
-    poolVaultBalance: 0,
+    poolVaultBalance: BigInt(0),
     loading: true,
     buying: false,
     triggering: false,
@@ -143,12 +150,12 @@ export function useLottery() {
         }
       }
 
-      // Fetch the actual pool vault balance (includes rollover from all draws)
-      let poolVaultBalance = 0;
+      // Fetch the actual $GAME token balance of the pool vault
+      let poolVaultBalance = BigInt(0);
       try {
         const [poolVaultPda] = derivePoolVaultPda(LOTTERY_PROGRAM_ID);
-        const vaultBalance = await connection.getBalance(poolVaultPda);
-        poolVaultBalance = vaultBalance;
+        const tokenBalance = await connection.getTokenAccountBalance(poolVaultPda);
+        poolVaultBalance = BigInt(tokenBalance.value.amount);
       } catch {
         // Pool vault may not exist yet
       }
@@ -304,7 +311,7 @@ export function useLottery() {
                   ticketCount: s.currentDraw.ticketCount + BigInt(1),
                   prizePool:
                     s.currentDraw.prizePool +
-                    BigInt(Math.floor(LOTTERY_TICKET_PRICE_LAMPORTS * 0.7)),
+                    BigInt(Math.floor(LOTTERY_TICKET_PRICE * 0.7)),
                 }
               : null,
           }));
@@ -318,11 +325,13 @@ export function useLottery() {
         const [drawPda] = deriveDrawStatePda(drawId, LOTTERY_PROGRAM_ID);
         const [ticketPda] = deriveTicketPda(drawId, ticketIndex, LOTTERY_PROGRAM_ID);
         const [poolVaultPda] = derivePoolVaultPda(LOTTERY_PROGRAM_ID);
-        const [treasuryPda] = deriveTreasuryPda(LOTTERY_PROGRAM_ID);
-        const [reservePda] = deriveReservePda(LOTTERY_PROGRAM_ID);
+        const [treasuryVaultPda] = deriveTreasuryVaultPda(LOTTERY_PROGRAM_ID);
+        const [reserveVaultPda] = deriveReserveVaultPda(LOTTERY_PROGRAM_ID);
+        const payerGameAta = getAssociatedTokenAddressSync(
+          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
+        );
 
         // Build buy_ticket instruction
-        // Anchor discriminator for "buy_ticket" (first 8 bytes of SHA256("global:buy_ticket"))
         const discriminator = new Uint8Array([
           11, 24, 17, 193, 168, 116, 164, 169,
         ]);
@@ -337,9 +346,12 @@ export function useLottery() {
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: drawPda, isSigner: false, isWritable: true },
             { pubkey: ticketPda, isSigner: false, isWritable: true },
+            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
+            { pubkey: payerGameAta, isSigner: false, isWritable: true },
             { pubkey: poolVaultPda, isSigner: false, isWritable: true },
-            { pubkey: treasuryPda, isSigner: false, isWritable: true },
-            { pubkey: reservePda, isSigner: false, isWritable: true },
+            { pubkey: treasuryVaultPda, isSigner: false, isWritable: true },
+            { pubkey: reserveVaultPda, isSigner: false, isWritable: true },
+            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
           ],
           data: instructionData,
@@ -420,7 +432,7 @@ export function useLottery() {
                     s.currentDraw.prizePool +
                     BigInt(
                       Math.floor(
-                        LOTTERY_TICKET_PRICE_LAMPORTS * 0.7 * ticketNumbers.length
+                        LOTTERY_TICKET_PRICE * 0.7 * ticketNumbers.length
                       )
                     ),
                 }
@@ -448,8 +460,11 @@ export function useLottery() {
         }
 
         const [poolVaultPda] = derivePoolVaultPda(LOTTERY_PROGRAM_ID);
-        const [treasuryPda] = deriveTreasuryPda(LOTTERY_PROGRAM_ID);
-        const [reservePda] = deriveReservePda(LOTTERY_PROGRAM_ID);
+        const [treasuryVaultPda] = deriveTreasuryVaultPda(LOTTERY_PROGRAM_ID);
+        const [reserveVaultPda] = deriveReserveVaultPda(LOTTERY_PROGRAM_ID);
+        const payerGameAta = getAssociatedTokenAddressSync(
+          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
+        );
 
         // Anchor discriminator for "buy_ticket"
         const discriminator = new Uint8Array([
@@ -485,14 +500,13 @@ export function useLottery() {
                   { pubkey: publicKey, isSigner: true, isWritable: true },
                   { pubkey: drawPda, isSigner: false, isWritable: true },
                   { pubkey: ticketPda, isSigner: false, isWritable: true },
+                  { pubkey: GAME_MINT, isSigner: false, isWritable: false },
+                  { pubkey: payerGameAta, isSigner: false, isWritable: true },
                   { pubkey: poolVaultPda, isSigner: false, isWritable: true },
-                  { pubkey: treasuryPda, isSigner: false, isWritable: true },
-                  { pubkey: reservePda, isSigner: false, isWritable: true },
-                  {
-                    pubkey: SystemProgram.programId,
-                    isSigner: false,
-                    isWritable: false,
-                  },
+                  { pubkey: treasuryVaultPda, isSigner: false, isWritable: true },
+                  { pubkey: reserveVaultPda, isSigner: false, isWritable: true },
+                  { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
+                  { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
                 ],
                 data: instructionData,
               })
@@ -662,7 +676,12 @@ export function useLottery() {
         const ticketIdx = ticketIndexMap.current.get(key) ?? BigInt(0);
         const [drawPda] = deriveDrawStatePda(drawId, LOTTERY_PROGRAM_ID);
         const [ticketPda] = deriveTicketPda(drawId, ticketIdx, LOTTERY_PROGRAM_ID);
+        const [vaultConfigPda] = deriveVaultConfigPda(LOTTERY_PROGRAM_ID);
+        const [vaultAuthorityPda] = deriveVaultAuthorityPda(LOTTERY_PROGRAM_ID);
         const [poolVaultPda] = derivePoolVaultPda(LOTTERY_PROGRAM_ID);
+        const payerGameAta = getAssociatedTokenAddressSync(
+          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
+        );
 
         const discriminator = new Uint8Array([
           157, 233, 139, 121, 246, 62, 234, 235,
@@ -676,7 +695,12 @@ export function useLottery() {
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: drawPda, isSigner: false, isWritable: false },
             { pubkey: ticketPda, isSigner: false, isWritable: true },
+            { pubkey: vaultConfigPda, isSigner: false, isWritable: false },
+            { pubkey: vaultAuthorityPda, isSigner: false, isWritable: false },
+            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
+            { pubkey: payerGameAta, isSigner: false, isWritable: true },
             { pubkey: poolVaultPda, isSigner: false, isWritable: true },
+            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
           ],
           data: Buffer.from([...discriminator, ...drawIdBuf, ...ticketIdxBuf]),

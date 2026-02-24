@@ -2,7 +2,7 @@
 members = [
     "programs/in_between",
     "programs/lottery",
-    "programs/baccarat",
+    "programs/staking",
 ]
 resolver = "2"
 

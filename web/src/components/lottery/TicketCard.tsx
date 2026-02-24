@@ -2,14 +2,14 @@
 
 import { Ticket } from "@/idl/lottery";
 import { countMatches, getLotteryPrizeGroup } from "@/lib/cardUtils";
-import { lamportsToSol } from "@/lib/solana";
+import { formatGameTokens } from "@/lib/solana";
 
 interface TicketCardProps {
   ticket: Ticket;
   winningNumbers?: number[] | null; // 7 numbers if draw complete
   onClaim?: () => void;
   claiming?: boolean;
-  prizePoolLamports?: number;
+  prizePoolAmount?: number;
 }
 
 const PRIZE_LABELS: Record<number, string> = {
@@ -30,19 +30,19 @@ const POOL_SHARES: Record<number, number> = {
   4: 0.03,
 };
 
-/** Fixed prize amounts (lamports) for groups 5–7 */
+/** Fixed prize amounts ($GAME base units) for groups 5–7 */
 const FIXED_PRIZES: Record<number, number> = {
   5: 10_000_000,
   6: 5_000_000,
   7: 3_000_000,
 };
 
-function formatPrize(group: number, poolLamports?: number): string | null {
+function formatPrize(group: number, poolAmount?: number): string | null {
   if (group <= 0) return null;
-  if (group >= 5) return `${lamportsToSol(FIXED_PRIZES[group])} SOL`;
-  if (poolLamports) {
-    const amount = Math.floor(poolLamports * POOL_SHARES[group]);
-    return `~${lamportsToSol(amount)} SOL`;
+  if (group >= 5) return `${formatGameTokens(FIXED_PRIZES[group])} $GAME`;
+  if (poolAmount) {
+    const amount = Math.floor(poolAmount * POOL_SHARES[group]);
+    return `~${formatGameTokens(amount)} $GAME`;
   }
   return `${(POOL_SHARES[group] * 100).toFixed(1)}% of pool`;
 }
@@ -52,7 +52,7 @@ export function TicketCard({
   winningNumbers,
   onClaim,
   claiming,
-  prizePoolLamports,
+  prizePoolAmount,
 }: TicketCardProps) {
   const hasResults = winningNumbers && winningNumbers.length === 7;
   const mainWinning = hasResults ? winningNumbers.slice(0, 6) : [];
@@ -64,7 +64,7 @@ export function TicketCard({
 
   const prizeGroup = hasResults ? getLotteryPrizeGroup(mainMatches, bonusMatch) : 0;
   const isWinner = prizeGroup > 0;
-  const prizeAmount = isWinner ? formatPrize(prizeGroup, prizePoolLamports) : null;
+  const prizeAmount = isWinner ? formatPrize(prizeGroup, prizePoolAmount) : null;
 
   return (
     <div

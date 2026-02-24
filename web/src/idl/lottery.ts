@@ -15,7 +15,7 @@ export interface DrawState {
   drawId: bigint;
   drawTimestamp: number; // Unix seconds
   ticketCount: bigint;
-  prizePool: bigint; // lamports
+  prizePool: bigint; // $GAME base units
   winningNumbers: number[] | null; // [n1..n6, bonus] — 7 numbers, null before draw
   state: DrawPhase;
   bump: number;
@@ -61,31 +61,64 @@ export function deriveTicketPda(
   );
 }
 
+/** Vault config PDA */
+export function deriveVaultConfigPda(
+  programId: PublicKey
+): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("vault_config")],
+    programId
+  );
+}
+
+/** Vault authority PDA — signs transfers from all vaults */
+export function deriveVaultAuthorityPda(
+  programId: PublicKey
+): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("vault_authority")],
+    programId
+  );
+}
+
+/** Pool vault token account PDA */
 export function derivePoolVaultPda(
   programId: PublicKey
 ): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
-    [Buffer.from("pool")],
+    [Buffer.from("pool_vault")],
     programId
   );
 }
 
-export function deriveTreasuryPda(
+/** Treasury vault token account PDA */
+export function deriveTreasuryVaultPda(
   programId: PublicKey
 ): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
-    [Buffer.from("treasury")],
+    [Buffer.from("treasury_vault")],
     programId
   );
 }
 
-export function deriveReservePda(
+/** Reserve vault token account PDA */
+export function deriveReserveVaultPda(
   programId: PublicKey
 ): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
-    [Buffer.from("reserve")],
+    [Buffer.from("reserve_vault")],
     programId
   );
+}
+
+/** @deprecated Use derivePoolVaultPda instead */
+export function deriveTreasuryPda(programId: PublicKey): [PublicKey, number] {
+  return deriveTreasuryVaultPda(programId);
+}
+
+/** @deprecated Use deriveReserveVaultPda instead */
+export function deriveReservePda(programId: PublicKey): [PublicKey, number] {
+  return deriveReserveVaultPda(programId);
 }
 
 // ---------------------------------------------------------------------------

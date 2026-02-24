@@ -5,9 +5,9 @@ import { NumberGrid } from "@/components/lottery/NumberGrid";
 import {
   LOTTERY_NUMBERS_COUNT,
   LOTTERY_MAX_NUMBER,
-  LOTTERY_TICKET_PRICE_LAMPORTS,
+  LOTTERY_TICKET_PRICE,
 } from "@/constants";
-import { lamportsToSol } from "@/lib/solana";
+import { formatGameTokens } from "@/lib/solana";
 
 const MAX_TICKETS = 50;
 
@@ -159,7 +159,7 @@ export function BuyMultipleModal({
   const completeTickets = tickets.filter(
     (t) => t.numbers.length === LOTTERY_NUMBERS_COUNT
   );
-  const totalCost = completeTickets.length * LOTTERY_TICKET_PRICE_LAMPORTS;
+  const totalCost = completeTickets.length * LOTTERY_TICKET_PRICE;
   const canBuy = completeTickets.length > 0 && completeTickets.length === tickets.length && !buying && !disabled;
 
   const handleBuyAll = useCallback(async () => {
@@ -361,7 +361,7 @@ export function BuyMultipleModal({
           <span className="text-xs text-text-muted sm:text-sm">
             {tickets.length} ticket{tickets.length !== 1 ? "s" : ""}
             {tickets.length > 0 && (
-              <> &middot; {lamportsToSol(totalCost)} SOL total</>
+              <> &middot; {formatGameTokens(totalCost)} $GAME total</>
             )}
           </span>
           <button

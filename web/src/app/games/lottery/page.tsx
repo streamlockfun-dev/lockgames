@@ -18,9 +18,9 @@ import { DrawPhase } from "@/idl/lottery";
 import {
   LOTTERY_NUMBERS_COUNT,
   LOTTERY_MAX_NUMBER,
-  LOTTERY_TICKET_PRICE_LAMPORTS,
+  LOTTERY_TICKET_PRICE,
 } from "@/constants";
-import { lamportsToSol } from "@/lib/solana";
+import { formatGameTokens } from "@/lib/solana";
 
 export default function LotteryPage() {
   const { connected } = useWallet();
@@ -221,7 +221,7 @@ export default function LotteryPage() {
               </div>
             </div>
             <PotDisplay
-              amountLamports={poolVaultBalance || Number(currentDraw.prizePool)}
+              amount={poolVaultBalance > BigInt(0) ? poolVaultBalance : currentDraw.prizePool}
               label="Prize Pool"
               size="lg"
             />
@@ -285,7 +285,7 @@ export default function LotteryPage() {
               >
                 {buying
                   ? "Purchasing..."
-                  : `Buy Ticket — ${lamportsToSol(LOTTERY_TICKET_PRICE_LAMPORTS)} SOL`}
+                  : `Buy Ticket — ${formatGameTokens(LOTTERY_TICKET_PRICE)} $GAME`}
               </button>
               <button
                 onClick={() => setMultiModalOpen(true)}
@@ -362,7 +362,7 @@ export default function LotteryPage() {
                   </span>
                 </div>
                 <div className="text-sm text-text-muted">
-                  Prize Pool: {lamportsToSol(Number(previousDraw.prizePool))} SOL
+                  Prize Pool: {formatGameTokens(Number(previousDraw.prizePool))} $GAME
                   {" · "}
                   {Number(previousDraw.ticketCount)} tickets sold
                 </div>
@@ -435,7 +435,7 @@ export default function LotteryPage() {
                           winningNumbers={
                             drawMatch ? previousDraw.winningNumbers : null
                           }
-                          prizePoolLamports={
+                          prizePoolAmount={
                             drawMatch
                               ? Number(previousDraw.prizePool)
                               : undefined
@@ -474,7 +474,7 @@ export default function LotteryPage() {
             <h3 className="mb-1 font-semibold text-gold-primary">How to Play</h3>
             <p>
               Pick 6 numbers from 1 to 49, or use Quick Pick for random
-              selection. Buy a ticket for {lamportsToSol(LOTTERY_TICKET_PRICE_LAMPORTS)} SOL.
+              selection. Buy a ticket for {formatGameTokens(LOTTERY_TICKET_PRICE)} $GAME.
               A draw happens every 5 minutes.
             </p>
           </section>
@@ -509,15 +509,15 @@ export default function LotteryPage() {
               </li>
               <li>
                 <span className="text-text-primary">Group 5:</span> Match 4 —
-                0.01 SOL per winner
+                0.01 $GAME per winner
               </li>
               <li>
                 <span className="text-text-primary">Group 6:</span> Match 3 +
-                bonus — 0.005 SOL per winner
+                bonus — 0.005 $GAME per winner
               </li>
               <li>
                 <span className="text-text-primary">Group 7:</span> Match 3 —
-                0.003 SOL per winner
+                0.003 $GAME per winner
               </li>
             </ul>
           </section>

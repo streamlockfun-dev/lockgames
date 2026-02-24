@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IN_BETWEEN_MAX_PLAYERS, IN_BETWEEN_MIN_BUY_IN_LAMPORTS } from "@/constants";
-import { LAMPORTS_PER_SOL } from "@solana/web3.js";
+import { IN_BETWEEN_MAX_PLAYERS, IN_BETWEEN_MIN_BUY_IN, GAME_TOKEN_DECIMALS } from "@/constants";
 
 interface CreateTableModalProps {
   open: boolean;
@@ -61,7 +60,7 @@ export function CreateTableModal({
 
   if (!open) return null;
 
-  const minBuyInSol = IN_BETWEEN_MIN_BUY_IN_LAMPORTS / LAMPORTS_PER_SOL;
+  const minBuyIn = IN_BETWEEN_MIN_BUY_IN / (10 ** GAME_TOKEN_DECIMALS);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="create-table-title">
@@ -88,19 +87,19 @@ export function CreateTableModal({
           {/* Buy-in */}
           <div>
             <label htmlFor="buy-in-input" className="mb-1 block text-sm text-text-muted">
-              Buy-in Amount (SOL)
+              Buy-in Amount ($GAME)
             </label>
             <input
               id="buy-in-input"
               type="number"
               step="0.01"
-              min={minBuyInSol}
+              min={minBuyIn}
               value={buyIn}
               onChange={(e) => setBuyIn(e.target.value)}
               className="w-full rounded-lg border border-border bg-bg-surface px-3 py-2 text-text-primary outline-none focus:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary"
             />
             <p className="mt-1 text-xs text-text-muted">
-              Minimum: {minBuyInSol} SOL. Each player pays this to join.
+              Minimum: {minBuyIn} $GAME. Each player pays this to join.
             </p>
           </div>
 

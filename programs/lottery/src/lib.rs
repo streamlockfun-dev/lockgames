@@ -1,7 +1,9 @@
 #![allow(unexpected_cfgs)]
 
 use anchor_lang::prelude::*;
-use anchor_lang::system_program;
+use anchor_spl::token_interface::{
+    self, Mint, TokenAccount, TokenInterface, TransferChecked,
+};
 use ephemeral_vrf_sdk::anchor::vrf;
 use ephemeral_vrf_sdk::instructions::{
     create_request_randomness_ix, RequestRandomnessParams,
@@ -10,7 +12,7 @@ use ephemeral_vrf_sdk::types::SerializableAccountMeta;
 
 declare_id!("EGcSm7UMv723722XWjQNekyqnBkzSAfwnKCMmnib7zvH");
 
-const TICKET_PRICE_LAMPORTS: u64 = 10_000_000; // 0.01 SOL
+const TICKET_PRICE: u64 = 10_000_000; // 0.01 $GAME (base units)
 const POOL_BPS: u64 = 7000;   // 70%
 const TREASURY_BPS: u64 = 2000; // 20%
 const RESERVE_BPS: u64 = 1000;  // 10%
@@ -36,6 +38,11 @@ const TICKET_SIZE: usize = 8  // discriminator
     + 1   // claimed
     + 1;  // bump
 
+const VAULT_CONFIG_SIZE: usize = 8  // discriminator
+    + 32  // game_mint
+    + 1   // authority_bump
+    + 1;  // bump
+
 // ---------------------------------------------------------------------------
 // Program
 // ---------------------------------------------------------------------------
@@ -43,6 +50,20 @@ const TICKET_SIZE: usize = 8  // discriminator
 #[program]
 pub mod lottery {
     use super::*;
+
+    /// One-time initialization: create the three $GAME token vaults.
+    pub fn initialize_vaults(ctx: Context<InitializeVaultsCtx>) -> Result<()> {
+        let config = &mut ctx.accounts.vault_config;
+        config.game_mint = ctx.accounts.game_mint.key();
+        config.authority_bump = ctx.bumps.vault_authority;
+        config.bump = ctx.bumps.vault_config;
+
+        msg!(
+            "Lottery vaults initialized for $GAME mint: {}",
+            ctx.accounts.game_mint.key()
+        );
+        Ok(())
+    }
 
     /// Creates a new draw. Permissionless. Timestamp must be in the future.
     pub fn initialize_draw(
@@ -69,7 +90,7 @@ pub mod lottery {
         Ok(())
     }
 
-    /// Buys a ticket. Validates numbers, splits payment, creates Ticket PDA.
+    /// Buys a ticket. Validates numbers, splits $GAME payment, creates Ticket PDA.
     pub fn buy_ticket(
         ctx: Context<BuyTicketCtx>,
         draw_id: u64,
@@ -94,56 +115,67 @@ pub mod lottery {
         }
 
         // Split ticket price
-        let pool_amount = TICKET_PRICE_LAMPORTS
+        let pool_amount = TICKET_PRICE
             .checked_mul(POOL_BPS)
             .unwrap()
             .checked_div(BPS_DENOM)
             .unwrap();
-        let treasury_amount = TICKET_PRICE_LAMPORTS
+        let treasury_amount = TICKET_PRICE
             .checked_mul(TREASURY_BPS)
             .unwrap()
             .checked_div(BPS_DENOM)
             .unwrap();
-        let reserve_amount = TICKET_PRICE_LAMPORTS
+        let reserve_amount = TICKET_PRICE
             .checked_mul(RESERVE_BPS)
             .unwrap()
             .checked_div(BPS_DENOM)
             .unwrap();
 
-        // Transfer to pool vault
-        system_program::transfer(
+        let decimals = ctx.accounts.game_mint.decimals;
+
+        // Transfer $GAME to pool vault
+        token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.payer.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.payer_game_account.to_account_info(),
                     to: ctx.accounts.pool_vault.to_account_info(),
+                    authority: ctx.accounts.payer.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
             ),
             pool_amount,
+            decimals,
         )?;
 
-        // Transfer to treasury
-        system_program::transfer(
+        // Transfer $GAME to treasury
+        token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.payer.to_account_info(),
-                    to: ctx.accounts.treasury.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.payer_game_account.to_account_info(),
+                    to: ctx.accounts.treasury_vault.to_account_info(),
+                    authority: ctx.accounts.payer.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
             ),
             treasury_amount,
+            decimals,
         )?;
 
-        // Transfer to reserve
-        system_program::transfer(
+        // Transfer $GAME to reserve
+        token_interface::transfer_checked(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.payer.to_account_info(),
-                    to: ctx.accounts.reserve.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.payer_game_account.to_account_info(),
+                    to: ctx.accounts.reserve_vault.to_account_info(),
+                    authority: ctx.accounts.payer.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
             ),
             reserve_amount,
+            decimals,
         )?;
 
         // Update draw state
@@ -186,7 +218,6 @@ pub mod lottery {
         let payer_key = ctx.accounts.payer.key();
         let queue_key = ctx.accounts.oracle_queue.key();
 
-        // VRF seed
         let seed = vrf_seed(draw_id);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
             payer: payer_key,
@@ -225,14 +256,12 @@ pub mod lottery {
         let mut remaining = 49usize;
 
         for i in 0..TOTAL_PICKS {
-            // Use 2 bytes of randomness per pick
             let r0 = randomness[i * 2] as usize;
             let r1 = randomness[i * 2 + 1] as usize;
             let rand_val = (r0 << 8) | r1;
             let idx = rand_val % remaining;
 
             picks[i] = pool[idx];
-            // Swap-remove
             pool[idx] = pool[remaining - 1];
             remaining -= 1;
         }
@@ -264,7 +293,7 @@ pub mod lottery {
     }
 
     /// Claims a prize for a winning ticket. Matches numbers on-chain,
-    /// determines prize group, transfers from pool vault. Closes ticket to reclaim rent.
+    /// determines prize group, transfers $GAME from pool vault.
     pub fn claim_prize(
         ctx: Context<ClaimPrizeCtx>,
         draw_id: u64,
@@ -285,7 +314,6 @@ pub mod lottery {
             .winning_numbers
             .ok_or(LotteryError::NoWinningNumbers)?;
 
-        // Count main number matches
         let main_winning = &winning[..6];
         let bonus = winning[6];
         let mut main_matches: u8 = 0;
@@ -296,46 +324,47 @@ pub mod lottery {
         }
         let has_bonus = ticket.numbers.contains(&bonus);
 
-        // Determine prize group (1 = best)
         let prize_group = match (main_matches, has_bonus) {
-            (6, _) => 1,        // Jackpot: 6 main
-            (5, true) => 2,     // 5 main + bonus
-            (5, false) => 3,    // 5 main
-            (4, _) => 4,        // 4 main
-            (3, _) => 5,        // 3 main
-            (2, true) => 6,     // 2 main + bonus
-            (2, false) => 7,    // 2 main
-            _ => 0,             // No prize
+            (6, _) => 1,
+            (5, true) => 2,
+            (5, false) => 3,
+            (4, _) => 4,
+            (3, _) => 5,
+            (2, true) => 6,
+            (2, false) => 7,
+            _ => 0,
         };
 
         require!(prize_group > 0, LotteryError::NoPrize);
 
-        // Calculate prize amount
-        let pool_vault_lamports = ctx.accounts.pool_vault.lamports();
-        let prize_amount = calculate_prize(prize_group, draw.prize_pool, pool_vault_lamports);
+        let vault_balance = ctx.accounts.pool_vault.amount;
+        let prize_amount = calculate_prize(prize_group, draw.prize_pool, vault_balance);
         require!(prize_amount > 0, LotteryError::NoPrize);
 
-        // Transfer from pool vault to winner
-        let pool_bump = ctx.bumps.pool_vault;
-        let pool_seeds: &[&[u8]] = &[b"pool", &[pool_bump]];
+        // Transfer $GAME from pool vault to winner, signed by vault authority
+        let authority_bump = ctx.accounts.vault_config.authority_bump;
+        let authority_seeds: &[&[u8]] = &[b"vault_authority", &[authority_bump]];
 
-        system_program::transfer(
+        token_interface::transfer_checked(
             CpiContext::new_with_signer(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
                     from: ctx.accounts.pool_vault.to_account_info(),
-                    to: ctx.accounts.payer.to_account_info(),
+                    to: ctx.accounts.payer_game_account.to_account_info(),
+                    authority: ctx.accounts.vault_authority.to_account_info(),
+                    mint: ctx.accounts.game_mint.to_account_info(),
                 },
-                &[pool_seeds],
+                &[authority_seeds],
             ),
             prize_amount,
+            ctx.accounts.game_mint.decimals,
         )?;
 
-        // Mark claimed (need mutable borrow after immutable draw reference is done)
+        // Mark claimed
         ctx.accounts.ticket.claimed = true;
 
         msg!(
-            "Prize claimed: group {}, {} lamports for ticket {} in draw {}",
+            "Prize claimed: group {}, {} $GAME for ticket {} in draw {}",
             prize_group,
             prize_amount,
             ticket_index,
@@ -363,29 +392,27 @@ pub mod lottery {
             LotteryError::ClaimWindowNotExpired
         );
 
-        // Sweep remaining pool vault to reserve
-        // Note: pool vault is shared across draws, so we only sweep this draw's prize_pool
-        let sweep_amount = draw.prize_pool.min(
-            ctx.accounts
-                .pool_vault
-                .lamports()
-                .saturating_sub(890_880), // keep rent-exempt minimum
-        );
+        // Sweep remaining pool vault tokens to reserve
+        let pool_balance = ctx.accounts.pool_vault.amount;
+        let sweep_amount = draw.prize_pool.min(pool_balance);
 
         if sweep_amount > 0 {
-            let pool_bump = ctx.bumps.pool_vault;
-            let pool_seeds: &[&[u8]] = &[b"pool", &[pool_bump]];
+            let authority_bump = ctx.accounts.vault_config.authority_bump;
+            let authority_seeds: &[&[u8]] = &[b"vault_authority", &[authority_bump]];
 
-            system_program::transfer(
+            token_interface::transfer_checked(
                 CpiContext::new_with_signer(
-                    ctx.accounts.system_program.to_account_info(),
-                    system_program::Transfer {
+                    ctx.accounts.token_program.to_account_info(),
+                    TransferChecked {
                         from: ctx.accounts.pool_vault.to_account_info(),
-                        to: ctx.accounts.reserve.to_account_info(),
+                        to: ctx.accounts.reserve_vault.to_account_info(),
+                        authority: ctx.accounts.vault_authority.to_account_info(),
+                        mint: ctx.accounts.game_mint.to_account_info(),
                     },
-                    &[pool_seeds],
+                    &[authority_seeds],
                 ),
                 sweep_amount,
+                ctx.accounts.game_mint.decimals,
             )?;
         }
 
@@ -408,19 +435,15 @@ fn vrf_seed(draw_id: u64) -> [u8; 32] {
     seed
 }
 
-/// Returns prize in lamports for a given prize group.
-/// Groups 1-4: percentage of draw's prize_pool.
-/// Groups 5-7: fixed amounts.
-/// Capped at available pool vault balance.
 fn calculate_prize(group: u8, prize_pool: u64, vault_balance: u64) -> u64 {
     let raw = match group {
         1 => prize_pool.checked_mul(3800).unwrap().checked_div(10_000).unwrap(), // 38%
         2 => prize_pool.checked_mul(800).unwrap().checked_div(10_000).unwrap(),  // 8%
         3 => prize_pool.checked_mul(550).unwrap().checked_div(10_000).unwrap(),  // 5.5%
         4 => prize_pool.checked_mul(300).unwrap().checked_div(10_000).unwrap(),  // 3%
-        5 => 10_000_000,  // 0.01 SOL
-        6 => 5_000_000,   // 0.005 SOL
-        7 => 3_000_000,   // 0.003 SOL
+        5 => 10_000_000,  // 0.01 $GAME
+        6 => 5_000_000,   // 0.005 $GAME
+        7 => 3_000_000,   // 0.003 $GAME
         _ => 0,
     };
     raw.min(vault_balance)
@@ -429,6 +452,13 @@ fn calculate_prize(group: u8, prize_pool: u64, vault_balance: u64) -> u64 {
 // ---------------------------------------------------------------------------
 // Account state
 // ---------------------------------------------------------------------------
+
+#[account]
+pub struct VaultConfig {
+    pub game_mint: Pubkey,
+    pub authority_bump: u8,
+    pub bump: u8,
+}
 
 #[account]
 pub struct DrawState {
@@ -461,6 +491,70 @@ pub enum DrawPhase {
 // ---------------------------------------------------------------------------
 // Contexts
 // ---------------------------------------------------------------------------
+
+#[derive(Accounts)]
+pub struct InitializeVaultsCtx<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    #[account(
+        init,
+        payer = payer,
+        space = VAULT_CONFIG_SIZE,
+        seeds = [b"vault_config"],
+        bump,
+    )]
+    pub vault_config: Account<'info, VaultConfig>,
+
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// CHECK: Vault authority PDA — signs transfers from vaults
+    #[account(
+        seeds = [b"vault_authority"],
+        bump,
+    )]
+    pub vault_authority: SystemAccount<'info>,
+
+    /// Pool vault — holds 70% of ticket sales (prize pool)
+    #[account(
+        init,
+        payer = payer,
+        token::mint = game_mint,
+        token::authority = vault_authority,
+        token::token_program = token_program,
+        seeds = [b"pool_vault"],
+        bump,
+    )]
+    pub pool_vault: InterfaceAccount<'info, TokenAccount>,
+
+    /// Treasury vault — holds 20% of ticket sales
+    #[account(
+        init,
+        payer = payer,
+        token::mint = game_mint,
+        token::authority = vault_authority,
+        token::token_program = token_program,
+        seeds = [b"treasury_vault"],
+        bump,
+    )]
+    pub treasury_vault: InterfaceAccount<'info, TokenAccount>,
+
+    /// Reserve vault — holds 10% of ticket sales + unclaimed prizes
+    #[account(
+        init,
+        payer = payer,
+        token::mint = game_mint,
+        token::authority = vault_authority,
+        token::token_program = token_program,
+        seeds = [b"reserve_vault"],
+        bump,
+    )]
+    pub reserve_vault: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
+}
 
 #[derive(Accounts)]
 #[instruction(draw_id: u64, draw_timestamp: i64)]
@@ -506,30 +600,49 @@ pub struct BuyTicketCtx<'info> {
     )]
     pub ticket: Account<'info, Ticket>,
 
-    /// CHECK: Pool vault PDA — holds prize pool SOL
+    /// $GAME token mint
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Player's $GAME token account
     #[account(
         mut,
-        seeds = [b"pool"],
-        bump,
+        token::mint = game_mint,
+        token::authority = payer,
+        token::token_program = token_program,
     )]
-    pub pool_vault: SystemAccount<'info>,
+    pub payer_game_account: InterfaceAccount<'info, TokenAccount>,
 
-    /// CHECK: Treasury PDA
+    /// Pool vault token account
     #[account(
         mut,
-        seeds = [b"treasury"],
+        token::mint = game_mint,
+        token::token_program = token_program,
+        seeds = [b"pool_vault"],
         bump,
     )]
-    pub treasury: SystemAccount<'info>,
+    pub pool_vault: InterfaceAccount<'info, TokenAccount>,
 
-    /// CHECK: Reserve PDA
+    /// Treasury vault token account
     #[account(
         mut,
-        seeds = [b"reserve"],
+        token::mint = game_mint,
+        token::token_program = token_program,
+        seeds = [b"treasury_vault"],
         bump,
     )]
-    pub reserve: SystemAccount<'info>,
+    pub treasury_vault: InterfaceAccount<'info, TokenAccount>,
 
+    /// Reserve vault token account
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::token_program = token_program,
+        seeds = [b"reserve_vault"],
+        bump,
+    )]
+    pub reserve_vault: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
 }
 
@@ -585,14 +698,42 @@ pub struct ClaimPrizeCtx<'info> {
     )]
     pub ticket: Account<'info, Ticket>,
 
-    /// CHECK: Pool vault PDA — source of prize funds
     #[account(
-        mut,
-        seeds = [b"pool"],
+        seeds = [b"vault_config"],
+        bump = vault_config.bump,
+    )]
+    pub vault_config: Account<'info, VaultConfig>,
+
+    /// CHECK: Vault authority PDA
+    #[account(
+        seeds = [b"vault_authority"],
         bump,
     )]
-    pub pool_vault: SystemAccount<'info>,
+    pub vault_authority: SystemAccount<'info>,
 
+    /// $GAME token mint
+    #[account(constraint = game_mint.key() == vault_config.game_mint)]
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Player's $GAME token account to receive prize
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::token_program = token_program,
+    )]
+    pub payer_game_account: InterfaceAccount<'info, TokenAccount>,
+
+    /// Pool vault token account
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::token_program = token_program,
+        seeds = [b"pool_vault"],
+        bump,
+    )]
+    pub pool_vault: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
 }
 
@@ -609,22 +750,44 @@ pub struct CloseDrawCtx<'info> {
     )]
     pub draw_state: Account<'info, DrawState>,
 
-    /// CHECK: Pool vault PDA
     #[account(
-        mut,
-        seeds = [b"pool"],
+        seeds = [b"vault_config"],
+        bump = vault_config.bump,
+    )]
+    pub vault_config: Account<'info, VaultConfig>,
+
+    /// CHECK: Vault authority PDA
+    #[account(
+        seeds = [b"vault_authority"],
         bump,
     )]
-    pub pool_vault: SystemAccount<'info>,
+    pub vault_authority: SystemAccount<'info>,
 
-    /// CHECK: Reserve PDA — receives swept funds
+    /// $GAME token mint
+    #[account(constraint = game_mint.key() == vault_config.game_mint)]
+    pub game_mint: InterfaceAccount<'info, Mint>,
+
+    /// Pool vault token account
     #[account(
         mut,
-        seeds = [b"reserve"],
+        token::mint = game_mint,
+        token::token_program = token_program,
+        seeds = [b"pool_vault"],
         bump,
     )]
-    pub reserve: SystemAccount<'info>,
+    pub pool_vault: InterfaceAccount<'info, TokenAccount>,
 
+    /// Reserve vault token account
+    #[account(
+        mut,
+        token::mint = game_mint,
+        token::token_program = token_program,
+        seeds = [b"reserve_vault"],
+        bump,
+    )]
+    pub reserve_vault: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
 }
 
