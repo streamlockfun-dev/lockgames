@@ -10,7 +10,7 @@ use ephemeral_vrf_sdk::instructions::{
 };
 use ephemeral_vrf_sdk::types::SerializableAccountMeta;
 
-declare_id!("BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31");
+declare_id!("6QMUAQtYqv7VXdtv3nevyvFKfSYrcC46hczskr532Vq2");
 
 const MAX_PLAYERS: usize = 8;
 const SKIP_FEE: u64 = 10_000_000; // 0.01 $GAME (base units)
@@ -329,13 +329,14 @@ pub mod in_between {
                 &[table_bump],
             ];
 
+            let table_info = table.to_account_info();
             token_interface::transfer_checked(
                 CpiContext::new_with_signer(
                     ctx.accounts.token_program.to_account_info(),
                     TransferChecked {
                         from: ctx.accounts.escrow_vault.to_account_info(),
                         to: ctx.accounts.player_game_account.to_account_info(),
-                        authority: ctx.accounts.table.to_account_info(),
+                        authority: table_info,
                         mint: ctx.accounts.game_mint.to_account_info(),
                     },
                     &[table_seeds],

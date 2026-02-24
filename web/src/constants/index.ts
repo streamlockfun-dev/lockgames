@@ -7,20 +7,20 @@ export const RPC_ENDPOINT =
   process.env.NEXT_PUBLIC_RPC_ENDPOINT ||
   "https://api.devnet.solana.com";
 
-// Program IDs (to be set after deployment)
+// Program IDs (update after redeploying)
 export const IN_BETWEEN_PROGRAM_ID = new PublicKey(
   process.env.NEXT_PUBLIC_IN_BETWEEN_PROGRAM_ID ||
-    "11111111111111111111111111111111"
+    "6QMUAQtYqv7VXdtv3nevyvFKfSYrcC46hczskr532Vq2"
 );
 
 export const LOTTERY_PROGRAM_ID = new PublicKey(
   process.env.NEXT_PUBLIC_LOTTERY_PROGRAM_ID ||
-    "11111111111111111111111111111111"
+    "8a7tMWTAapXf9J79tRvYXnzDHgR6pUQc8cXiQ3gRsMUz"
 );
 
 export const STAKING_PROGRAM_ID = new PublicKey(
   process.env.NEXT_PUBLIC_STAKING_PROGRAM_ID ||
-    "11111111111111111111111111111111"
+    "ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH"
 );
 
 // $GAME token mint (created by the staking program, Token-2022)
