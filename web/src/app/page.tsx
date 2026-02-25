@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { WalletButton } from "@/components/shared/WalletButton";
 import { GameCard } from "@/components/shared/GameCard";
+import { useInBetweenLobby } from "@/hooks/useInBetween";
+import { useBaccaratLobby } from "@/hooks/useBaccarat";
+import { useLottery } from "@/hooks/useLottery";
+import { formatCredits, timeUntil } from "@/lib/solana";
 
-const GAMES = [
+const GAME_CONFIG = [
   {
     title: "In-Between",
     description:
@@ -12,10 +16,6 @@ const GAMES = [
     href: "/games/in-between",
     icon: "\u{1F0CF}",
     accentColor: "red" as const,
-    stats: [
-      { label: "Players Online", value: "—" },
-      { label: "Tables Open", value: "—" },
-    ],
   },
   {
     title: "TOTO Lottery",
@@ -24,10 +24,6 @@ const GAMES = [
     href: "/games/lottery",
     icon: "\u{1F3B1}",
     accentColor: "gold" as const,
-    stats: [
-      { label: "Prize Pool", value: "—" },
-      { label: "Next Draw", value: "—" },
-    ],
   },
   {
     title: "Baccarat CNY",
@@ -36,14 +32,57 @@ const GAMES = [
     href: "/games/baccarat",
     icon: "\u{1F004}",
     accentColor: "red" as const,
-    stats: [
-      { label: "Players Online", value: "—" },
-      { label: "Tables Open", value: "—" },
-    ],
   },
 ];
 
 export default function LobbyPage() {
+  const inBetween = useInBetweenLobby();
+  const baccarat = useBaccaratLobby();
+  const lottery = useLottery();
+
+  const inBetweenPlayers = new Set(
+    inBetween.tables.flatMap((t) => t.players.map((p) => p.toBase58()))
+  ).size;
+  const baccaratPlayers = new Set(
+    baccarat.tables.flatMap((t) => t.players.map((p) => p.toBase58()))
+  ).size;
+
+  const games = GAME_CONFIG.map((config, i) => {
+    if (i === 0) {
+      return {
+        ...config,
+        stats: [
+          { label: "Players Online", value: inBetween.loading ? "—" : String(inBetweenPlayers) },
+          { label: "Tables Open", value: inBetween.loading ? "—" : String(inBetween.tables.length) },
+        ],
+      };
+    }
+    if (i === 1) {
+      const prizePool =
+        lottery.loading || !lottery.currentDraw
+          ? "—"
+          : `${formatCredits(lottery.currentDraw.prizePool)} credits`;
+      const nextDraw =
+        lottery.loading || !lottery.currentDraw
+          ? "—"
+          : timeUntil(lottery.currentDraw.drawTimestamp);
+      return {
+        ...config,
+        stats: [
+          { label: "Prize Pool", value: prizePool },
+          { label: "Next Draw", value: nextDraw },
+        ],
+      };
+    }
+    return {
+      ...config,
+      stats: [
+        { label: "Players Online", value: baccarat.loading ? "—" : String(baccaratPlayers) },
+        { label: "Tables Open", value: baccarat.loading ? "—" : String(baccarat.tables.length) },
+      ],
+    };
+  });
+
   return (
     <div className="min-h-screen bg-bg-dark">
       {/* Header */}
@@ -112,7 +151,7 @@ export default function LobbyPage() {
             Choose a Game
           </h3>
           <div className="grid gap-4 sm:grid-cols-3">
-            {GAMES.map((game) => (
+            {games.map((game) => (
               <GameCard key={game.href} {...game} />
             ))}
           </div>

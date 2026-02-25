@@ -15,7 +15,7 @@ export const IN_BETWEEN_PROGRAM_ID = new PublicKey(
 
 export const LOTTERY_PROGRAM_ID = new PublicKey(
   process.env.NEXT_PUBLIC_LOTTERY_PROGRAM_ID ||
-    "8a7tMWTAapXf9J79tRvYXnzDHgR6pUQc8cXiQ3gRsMUz"
+    "EGcSm7UMv723722XWjQNekyqnBkzSAfwnKCMmnib7zvH"
 );
 
 export const STAKING_PROGRAM_ID = new PublicKey(
@@ -100,7 +100,7 @@ export function getErValidator() {
 }
 
 // Lottery constants (in credits — 1 credit = 1 base unit of $LOCK = 10^-9)
-export const LOTTERY_TICKET_PRICE = 10_000_000; // 0.01 credits
+export const LOTTERY_TICKET_PRICE = 10_000_000_000; // 10 credits
 export const LOTTERY_NUMBERS_COUNT = 6;
 export const LOTTERY_MAX_NUMBER = 49;
 export const LOTTERY_DRAW_INTERVAL_SECONDS = 5 * 60; // 5 minutes

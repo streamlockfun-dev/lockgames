@@ -20,7 +20,8 @@ import {
   LOTTERY_MAX_NUMBER,
   LOTTERY_TICKET_PRICE,
 } from "@/constants";
-import { formatCredits } from "@/lib/solana";
+import { formatCredits, getSolscanTxUrl } from "@/lib/solana";
+import { CLUSTER } from "@/constants";
 import { LobbyChat } from "@/components/shared/LobbyChat";
 
 export default function LotteryPage() {
@@ -28,6 +29,7 @@ export default function LotteryPage() {
   const {
     currentDraw,
     previousDraw,
+    previousDraws,
     myTickets,
     poolVaultBalance,
     loading,
@@ -120,11 +122,8 @@ export default function LotteryPage() {
     [myTickets, currentDraw]
   );
 
-  // Previous draws list (just the one for now)
-  const previousDraws = useMemo(
-    () => (previousDraw ? [previousDraw] : []),
-    [previousDraw]
-  );
+  // Previous draws list — full history from hook
+  const previousDrawsList = previousDraws;
 
   if (loading) {
     return (
@@ -342,13 +341,42 @@ export default function LotteryPage() {
         )}
 
         {/* Drawing In Progress */}
-        {previousDraw && previousDraw.state === DrawPhase.Drawing && (
+        {currentDraw && currentDraw.state === DrawPhase.Drawing && (
           <div className="rounded-xl border border-gold-primary/50 bg-gold-primary/5 p-6 text-center">
             <p className="mb-2 text-lg font-semibold text-gold-primary animate-pulse">
-              Draw #{previousDraw.drawId.toString()} in progress...
+              Draw #{currentDraw.drawId.toString()} in progress...
             </p>
             <p className="text-sm text-text-muted">
               Waiting for VRF to generate winning numbers. This usually takes a few seconds.
+            </p>
+          </div>
+        )}
+
+        {/* Draw Complete — Claiming Phase */}
+        {currentDraw && currentDraw.state === DrawPhase.Claiming && (
+          <div className="rounded-xl border border-green-win/40 bg-green-win/5 p-6 text-center">
+            <p className="mb-2 text-lg font-semibold text-green-win">
+              Draw #{currentDraw.drawId.toString()} complete — results available!
+            </p>
+            {currentDraw.winningNumbers && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                <span className="mr-0.5 text-xs text-text-muted sm:text-sm">Winning numbers:</span>
+                {currentDraw.winningNumbers.slice(0, 6).map((n, i) => (
+                  <span
+                    key={i}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-red-primary text-xs font-bold text-white sm:h-10 sm:w-10 sm:text-sm"
+                  >
+                    {String(n).padStart(2, "0")}
+                  </span>
+                ))}
+                <span className="mx-0.5 text-text-muted">+</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gold-primary text-xs font-bold text-bg-dark sm:h-10 sm:w-10 sm:text-sm">
+                  {String(currentDraw.winningNumbers[6]).padStart(2, "0")}
+                </span>
+              </div>
+            )}
+            <p className="mt-3 text-sm text-text-muted">
+              Check your tickets below. Winners can claim their prizes now.
             </p>
           </div>
         )}
@@ -387,6 +415,25 @@ export default function LotteryPage() {
                   {" · "}
                   {Number(previousDraw.ticketCount)} tickets sold
                 </div>
+                {/* VRF Verification Badge */}
+                {previousDraw.vrfTxSig ? (
+                  <a
+                    href={getSolscanTxUrl(previousDraw.vrfTxSig, CLUSTER)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-green-win/40 bg-green-win/10 px-3 py-1 text-xs font-medium text-green-win transition-colors hover:bg-green-win/20"
+                  >
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none">
+                      <path d="M13.5 4.5L6.5 11.5L2.5 7.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                    Verified by MagicBlock VRF
+                    <span className="text-green-win/60">— View on Solscan</span>
+                  </a>
+                ) : previousDraw.winningNumbers ? (
+                  <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-text-muted/30 bg-bg-surface px-3 py-1 text-xs font-medium text-text-muted">
+                    Fallback RNG (no on-chain VRF)
+                  </span>
+                ) : null}
               </div>
             )}
           </div>
@@ -422,6 +469,7 @@ export default function LotteryPage() {
                   <TicketCard
                     key={`current-${i}`}
                     ticket={ticket}
+                    winningNumbers={currentDraw?.winningNumbers ?? null}
                     onClaim={() => claimPrize(ticket)}
                     claiming={claiming}
                   />
@@ -447,20 +495,17 @@ export default function LotteryPage() {
                 <div className="relative max-h-[360px] overflow-y-auto overscroll-contain rounded-lg pr-1 [scrollbar-color:var(--color-text-muted)_transparent] [scrollbar-width:thin]">
                   <div className="space-y-2">
                     {archivedTickets.map((ticket, i) => {
-                      const drawMatch =
-                        previousDraw && ticket.drawId === previousDraw.drawId;
+                      const matchedDraw = previousDrawsList.find(
+                        (d) => d.drawId === ticket.drawId
+                      );
                       return (
                         <TicketCard
                           key={`archived-${i}`}
                           ticket={ticket}
                           winningNumbers={
-                            drawMatch ? previousDraw.winningNumbers : null
+                            matchedDraw?.winningNumbers ?? null
                           }
-                          prizePoolAmount={
-                            drawMatch
-                              ? Number(previousDraw.prizePool)
-                              : undefined
-                          }
+                          drawResolved
                           onClaim={() => claimPrize(ticket)}
                           claiming={claiming}
                         />
@@ -474,12 +519,12 @@ export default function LotteryPage() {
         )}
 
         {/* Draw History */}
-        {previousDraws.length > 0 && (
+        {previousDrawsList.length > 0 && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
             <h2 className="mb-4 font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
               Draw History
             </h2>
-            <DrawHistory draws={previousDraws} />
+            <DrawHistory draws={previousDrawsList} />
           </div>
         )}
 
@@ -508,8 +553,18 @@ export default function LotteryPage() {
           <section>
             <h3 className="mb-1 font-semibold text-gold-primary">Draw</h3>
             <p>
-              7 numbers are drawn using cryptographic randomness: 6 main
-              numbers + 1 bonus number. All draws are provably fair.
+              7 numbers are drawn using{" "}
+              <a
+                href="https://docs.magicblock.gg/Forever-Games/Randomness/randomness-overview"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-gold-primary underline underline-offset-2 hover:text-gold-light"
+              >
+                MagicBlock Ephemeral VRF
+              </a>{" "}
+              for provably fair on-chain randomness: 6 main numbers + 1 bonus
+              number. Each draw&apos;s VRF transaction can be independently
+              verified on Solana Explorer.
             </p>
           </section>
 

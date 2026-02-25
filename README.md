@@ -78,7 +78,7 @@ All three games use MagicBlock's `ephemeral_vrf_sdk` (v0.2.3) for tamper-proof r
 |------|-----------|
 | **In-Between** | Deal 2 opening cards, then resolve the 3rd card — each from a separate VRF call |
 | **Baccarat** | Initial deal (2 cards per player + 2 dealer), optional 3rd card per player, optional dealer 3rd card — up to 3+ VRF calls per round |
-| **Lottery** | Draw 7 unique numbers (6 main + 1 bonus) from 1–49 via Fisher-Yates partial shuffle using the 32-byte VRF output |
+| **Lottery** | Draw 7 unique numbers (6 main + 1 bonus) from 1–49 via on-chain VRF `trigger_draw` instruction, with automatic fallback to server-side `crypto.getRandomValues()` rejection sampling. Each draw's VRF tx signature is stored and shown as a verification badge in the UI. |
 
 **Dual queue architecture**: The frontend switches between the base-layer VRF queue (pre-delegation) and the ephemeral VRF queue (mid-game on ER), ensuring VRF works seamlessly in both contexts.
 
@@ -98,7 +98,7 @@ A multiplayer card game for up to 8 players. Two cards are dealt face-up via VRF
 Player-vs-house baccarat for up to 7 players with the full standard drawing tableau implemented in Rust on-chain. Multiple VRF calls per round handle the initial deal, optional player draws, and optional dealer draws. Naturals (8 or 9) auto-resolve.
 
 ### TOTO Lottery
-Pick 6 numbers from 1–49. Draws happen every 5 minutes via an automated cron keeper. VRF generates 7 unique numbers using a Fisher-Yates partial shuffle. Seven prize tiers from jackpot (match all 6) down to match-2+bonus.
+Pick 6 numbers from 1–49. Draws happen every 5 minutes via an automated cron keeper. On-chain VRF generates 7 unique winning numbers (with fallback RNG if VRF is unavailable). Seven prize tiers from jackpot (match all 6) down to match-3. Pool-based prizes for the top 4 groups, fixed prizes for groups 5–7. Unawarded pool rolls over to the next draw.
 
 ---
 
@@ -142,7 +142,7 @@ Faucet → Mint $LOCK → Stake (1-72 hours) → Earn Credits → Play Games →
 | Program | Program ID |
 |---------|------------|
 | In-Between | `BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31` |
-| Lottery | `8a7tMWTAapXf9J79tRvYXnzDHgR6pUQc8cXiQ3gRsMUz` |
+| Lottery | `EGcSm7UMv723722XWjQNekyqnBkzSAfwnKCMmnib7zvH` |
 | Baccarat | `AFmWzwWCUKECKbA8cc8U51RwetfLkZNhE5tPjJJGLsBG` |
 | Staking | `YZshQ49EcyisAsGJ5hWpqSW6q62LzvyybTrwcMN5WcC` |
 

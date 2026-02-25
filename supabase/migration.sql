@@ -75,6 +75,7 @@ CREATE TABLE lottery_draws (
   reserve_pool BIGINT NOT NULL DEFAULT 0,
   state TEXT NOT NULL DEFAULT 'open', -- open, drawing, claiming, closed
   draw_at TIMESTAMPTZ NOT NULL,
+  vrf_tx_sig TEXT DEFAULT NULL, -- Solana tx signature for VRF trigger_draw (null = fallback RNG)
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

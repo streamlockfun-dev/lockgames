@@ -121,6 +121,16 @@ export function deriveReservePda(programId: PublicKey): [PublicKey, number] {
   return deriveReserveVaultPda(programId);
 }
 
+/** Program identity PDA — used by VRF */
+export function deriveProgramIdentityPda(
+  programId: PublicKey
+): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("identity")],
+    programId
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Deserialization helpers (Anchor discriminator + borsh)
 // ---------------------------------------------------------------------------

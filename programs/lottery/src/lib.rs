@@ -10,7 +10,7 @@ use ephemeral_vrf_sdk::instructions::{
 };
 use ephemeral_vrf_sdk::types::SerializableAccountMeta;
 
-declare_id!("8a7tMWTAapXf9J79tRvYXnzDHgR6pUQc8cXiQ3gRsMUz");
+declare_id!("EGcSm7UMv723722XWjQNekyqnBkzSAfwnKCMmnib7zvH");
 
 const TICKET_PRICE: u64 = 10_000_000; // 0.01 $GAME (base units)
 const POOL_BPS: u64 = 7000;   // 70%

@@ -32,6 +32,7 @@ export interface DrawState {
   prizePool: bigint;
   winningNumbers: number[] | null;
   state: DrawPhase;
+  vrfTxSig: string | null; // Solana tx sig for VRF trigger_draw (null = fallback RNG)
   bump: number; // kept for compat with UI components
 }
 
@@ -61,6 +62,7 @@ function createMockDrawState(drawId: number): DrawState {
     prizePool: BigInt(0),
     winningNumbers: null,
     state: DrawPhase.Open,
+    vrfTxSig: null,
     bump: 0,
   };
 }
@@ -72,6 +74,7 @@ const MOCK_PREVIOUS_DRAW: DrawState = {
   prizePool: BigInt(12.4 * CREDIT_UNIT),
   winningNumbers: [3, 11, 22, 35, 41, 47, 18],
   state: DrawPhase.Claiming,
+  vrfTxSig: null,
   bump: 0,
 };
 
@@ -82,6 +85,7 @@ const MOCK_PREVIOUS_DRAW: DrawState = {
 export interface LotteryState {
   currentDraw: DrawState | null;
   previousDraw: DrawState | null;
+  previousDraws: DrawState[];
   myTickets: Ticket[];
   poolVaultBalance: bigint;
   loading: boolean;
@@ -96,6 +100,7 @@ export function useLottery() {
   const [state, setState] = useState<LotteryState>({
     currentDraw: null,
     previousDraw: null,
+    previousDraws: [],
     myTickets: [],
     poolVaultBalance: BigInt(0),
     loading: true,
@@ -111,13 +116,14 @@ export function useLottery() {
   // -----------------------------------------------------------------------
   const fetchDrawState = useCallback(async () => {
     try {
-      const res = await fetch("/api/lottery/draws?limit=5");
+      const res = await fetch("/api/lottery/draws?limit=20");
       if (!res.ok) {
         // API not yet configured — use mock
         setState((s) => ({
           ...s,
           currentDraw: createMockDrawState(1),
           previousDraw: MOCK_PREVIOUS_DRAW,
+          previousDraws: [MOCK_PREVIOUS_DRAW],
           loading: false,
         }));
         return;
@@ -126,24 +132,37 @@ export function useLottery() {
       const { draws } = await res.json();
 
       let currentDraw: DrawState | null = null;
-      let previousDraw: DrawState | null = null;
+      const pastDraws: DrawState[] = [];
 
       for (const d of draws) {
         const ds = mapDrawToState(d);
-        if (ds.state === DrawPhase.Open && !currentDraw) {
+        if (
+          (ds.state === DrawPhase.Open || ds.state === DrawPhase.Drawing) &&
+          !currentDraw
+        ) {
           currentDraw = ds;
         } else if (
-          (ds.state === DrawPhase.Drawing || ds.state === DrawPhase.Claiming) &&
-          !previousDraw
+          ds.state === DrawPhase.Claiming ||
+          ds.state === DrawPhase.Closed ||
+          ds.state === DrawPhase.Drawing
         ) {
-          previousDraw = ds;
+          pastDraws.push(ds);
         }
       }
+
+      // If no open/drawing draw found, promote first claiming draw to currentDraw
+      // so the UI doesn't show "No active draw / initialize first draw"
+      if (!currentDraw && pastDraws.length > 0 && pastDraws[0].state === DrawPhase.Claiming) {
+        currentDraw = pastDraws.shift()!;
+      }
+
+      const previousDraw = pastDraws[0] ?? null;
 
       setState((s) => ({
         ...s,
         currentDraw,
         previousDraw,
+        previousDraws: pastDraws,
         poolVaultBalance: currentDraw?.prizePool ?? BigInt(0),
         loading: false,
       }));
@@ -153,6 +172,7 @@ export function useLottery() {
         ...s,
         currentDraw: createMockDrawState(1),
         previousDraw: MOCK_PREVIOUS_DRAW,
+        previousDraws: [MOCK_PREVIOUS_DRAW],
         loading: false,
       }));
     }
@@ -199,12 +219,17 @@ export function useLottery() {
     fetchMyTickets();
   }, [fetchDrawState, fetchMyTickets]);
 
-  // Poll every 5s when a draw is in progress
+  // Poll every 5s when a draw is in progress or claiming
   useEffect(() => {
-    if (
-      state.previousDraw?.state === DrawPhase.Drawing ||
-      state.currentDraw?.state === DrawPhase.Open
-    ) {
+    const currentState = state.currentDraw?.state;
+    const prevState = state.previousDraw?.state;
+    const shouldPoll =
+      currentState === DrawPhase.Open ||
+      currentState === DrawPhase.Drawing ||
+      currentState === DrawPhase.Claiming ||
+      prevState === DrawPhase.Drawing;
+
+    if (shouldPoll) {
       pollRef.current = setInterval(() => {
         fetchDrawState();
         fetchMyTickets();
@@ -463,6 +488,7 @@ function mapDrawToState(d: any): DrawState {
     prizePool: BigInt(Math.floor((d.prize_pool ?? 0) * CREDIT_UNIT)),
     winningNumbers: d.winning_numbers,
     state: d.state as DrawPhase,
+    vrfTxSig: d.vrf_tx_sig ?? null,
     bump: 0,
   };
 }

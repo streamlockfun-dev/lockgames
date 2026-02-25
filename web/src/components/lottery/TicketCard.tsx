@@ -2,14 +2,14 @@
 
 import { Ticket } from "@/hooks/useLottery";
 import { countMatches, getLotteryPrizeGroup } from "@/lib/cardUtils";
-import { formatCredits } from "@/lib/solana";
 
 interface TicketCardProps {
   ticket: Ticket;
   winningNumbers?: number[] | null; // 7 numbers if draw complete
+  /** When true, treat draw as resolved and show result from ticket.matches/prizeAmount even without winningNumbers */
+  drawResolved?: boolean;
   onClaim?: () => void;
   claiming?: boolean;
-  prizePoolAmount?: number;
 }
 
 const PRIZE_LABELS: Record<number, string> = {
@@ -22,49 +22,36 @@ const PRIZE_LABELS: Record<number, string> = {
   7: "Group 7",
 };
 
-/** Pool-based prize shares for groups 1–4 */
-const POOL_SHARES: Record<number, number> = {
-  1: 0.38,
-  2: 0.08,
-  3: 0.055,
-  4: 0.03,
-};
-
-/** Fixed prize amounts (credit base units) for groups 5–7 */
-const FIXED_PRIZES: Record<number, number> = {
-  5: 10_000_000,
-  6: 5_000_000,
-  7: 3_000_000,
-};
-
-function formatPrize(group: number, poolAmount?: number): string | null {
-  if (group <= 0) return null;
-  if (group >= 5) return `${formatCredits(FIXED_PRIZES[group])} credits`;
-  if (poolAmount) {
-    const amount = Math.floor(poolAmount * POOL_SHARES[group]);
-    return `~${formatCredits(amount)} credits`;
-  }
-  return `${(POOL_SHARES[group] * 100).toFixed(1)}% of pool`;
-}
-
 export function TicketCard({
   ticket,
   winningNumbers,
+  drawResolved = false,
   onClaim,
   claiming,
-  prizePoolAmount,
 }: TicketCardProps) {
-  const hasResults = winningNumbers && winningNumbers.length === 7;
-  const mainWinning = hasResults ? winningNumbers.slice(0, 6) : [];
-  const bonus = hasResults ? winningNumbers[6] : 0;
+  const hasWinningNumbers = winningNumbers && winningNumbers.length === 7;
+  const mainWinning = hasWinningNumbers ? winningNumbers.slice(0, 6) : [];
+  const bonus = hasWinningNumbers ? winningNumbers[6] : 0;
 
-  const { mainMatches, bonusMatch } = hasResults
+  // Use winning numbers for match highlighting; fall back to DB data for results
+  const { mainMatches, bonusMatch } = hasWinningNumbers
     ? countMatches(ticket.numbers, mainWinning, bonus)
-    : { mainMatches: 0, bonusMatch: false };
+    : { mainMatches: ticket.matches, bonusMatch: ticket.bonusMatch };
+
+  // Draw is resolved if we have winning numbers, or ticket has match/prize data, or draw is known resolved (e.g. archived)
+  const hasResults =
+    hasWinningNumbers ||
+    ticket.matches > 0 ||
+    ticket.prizeAmount > 0 ||
+    drawResolved;
 
   const prizeGroup = hasResults ? getLotteryPrizeGroup(mainMatches, bonusMatch) : 0;
-  const isWinner = prizeGroup > 0;
-  const prizeAmount = isWinner ? formatPrize(prizeGroup, prizePoolAmount) : null;
+  const isWinner = ticket.prizeAmount > 0 || prizeGroup > 0;
+
+  // Prize amounts in DB are stored in display units — show directly, no division
+  const prizeDisplay = ticket.prizeAmount > 0
+    ? `${ticket.prizeAmount.toFixed(ticket.prizeAmount % 1 === 0 ? 0 : 2)} credits`
+    : null;
 
   return (
     <div
@@ -123,9 +110,9 @@ export function TicketCard({
               <span className="text-xs font-bold text-gold-primary">
                 {PRIZE_LABELS[prizeGroup]}
               </span>
-              {prizeAmount && (
+              {prizeDisplay && (
                 <span className="text-[10px] font-medium text-gold-primary/70">
-                  {prizeAmount}
+                  {prizeDisplay}
                 </span>
               )}
             </div>

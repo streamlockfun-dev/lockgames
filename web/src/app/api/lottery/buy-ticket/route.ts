@@ -8,12 +8,14 @@ import {
 } from "@/constants";
 
 const UNIT = 10 ** LOCK_TOKEN_DECIMALS;
-const TICKET_PRICE_CREDITS = LOTTERY_TICKET_PRICE / UNIT;
+// Ticket price in display units (credits as stored in DB)
+const TICKET_PRICE = LOTTERY_TICKET_PRICE / UNIT; // e.g. 10
 
-// Revenue split
-const PRIZE_RATIO = 0.7;
-const TREASURY_RATIO = 0.2;
-const RESERVE_RATIO = 0.1;
+// Revenue split (basis points)
+const PRIZE_BPS = 7000; // 70%
+const TREASURY_BPS = 2000; // 20%
+const RESERVE_BPS = 1000; // 10%
+const BPS_DENOM = 10_000;
 
 /**
  * POST /api/lottery/buy-ticket
@@ -62,7 +64,7 @@ export async function POST(request: Request) {
     // Verify draw is open
     const { data: draw, error: drawError } = await supabaseAdmin
       .from("lottery_draws")
-      .select("id, state, draw_at")
+      .select("id, state, draw_at, prize_pool, treasury_pool, reserve_pool")
       .eq("id", drawId)
       .single();
 
@@ -79,8 +81,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Draw time has passed" }, { status: 400 });
     }
 
-    // Debit total credits
-    const totalCost = TICKET_PRICE_CREDITS * tickets.length;
+    // Debit total credits (display units — DB stores credits as display values)
+    const totalCost = TICKET_PRICE * tickets.length;
 
     // Upsert user
     await supabaseAdmin
@@ -132,18 +134,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Update prize pools on the draw
-    const prizeAdd = totalCost * PRIZE_RATIO;
-    const treasuryAdd = totalCost * TREASURY_RATIO;
-    const reserveAdd = totalCost * RESERVE_RATIO;
+    // Update prize pools on the draw (integer base units)
+    const prizeAdd = Math.floor((totalCost * PRIZE_BPS) / BPS_DENOM);
+    const treasuryAdd = Math.floor((totalCost * TREASURY_BPS) / BPS_DENOM);
+    const reserveAdd = Math.floor((totalCost * RESERVE_BPS) / BPS_DENOM);
 
-    // Direct update of prize pools on the draw record
     await supabaseAdmin
       .from("lottery_draws")
       .update({
-        prize_pool: (draw as any).prize_pool + prizeAdd,
-        treasury_pool: (draw as any).treasury_pool + treasuryAdd,
-        reserve_pool: (draw as any).reserve_pool + reserveAdd,
+        prize_pool: (draw.prize_pool ?? 0) + prizeAdd,
+        treasury_pool: (draw.treasury_pool ?? 0) + treasuryAdd,
+        reserve_pool: (draw.reserve_pool ?? 0) + reserveAdd,
       } as any)
       .eq("id", drawId);
 

@@ -61,6 +61,17 @@ export function timeAgo(unixSeconds: number): string {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+// Format a future unix timestamp as "in X" (e.g. "in 5m", "in 2h", "in 1d")
+export function timeUntil(unixSeconds: number): string {
+  if (!unixSeconds || unixSeconds <= 0) return "—";
+  const diff = unixSeconds - Math.floor(Date.now() / 1000);
+  if (diff <= 0) return "—";
+  if (diff < 60) return "soon";
+  if (diff < 3600) return `in ${Math.floor(diff / 60)}m`;
+  if (diff < 86400) return `in ${Math.floor(diff / 3600)}h`;
+  return `in ${Math.floor(diff / 86400)}d`;
+}
+
 // Get Solscan URL for an account
 export function getSolscanAccountUrl(
   address: string,

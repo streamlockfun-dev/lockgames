@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: "already_claimed" });
     }
 
-    if (ticket.prize_amount <= 0) {
+    if (!ticket.prize_amount || ticket.prize_amount <= 0) {
       return NextResponse.json({ error: "No prize to claim" }, { status: 400 });
     }
 
@@ -72,6 +72,22 @@ export async function POST(request: Request) {
       .from("lottery_tickets")
       .update({ claimed: true })
       .eq("id", ticketId);
+
+    // Decrement prize pool to track claimed payouts
+    const { data: drawData } = await supabaseAdmin
+      .from("lottery_draws")
+      .select("prize_pool")
+      .eq("id", ticket.draw_id)
+      .single();
+
+    if (drawData) {
+      await supabaseAdmin
+        .from("lottery_draws")
+        .update({
+          prize_pool: Math.max(0, (drawData.prize_pool ?? 0) - ticket.prize_amount),
+        } as any)
+        .eq("id", ticket.draw_id);
+    }
 
     return NextResponse.json({
       status: "ok",

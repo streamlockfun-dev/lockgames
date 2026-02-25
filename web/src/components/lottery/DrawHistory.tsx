@@ -1,7 +1,8 @@
 "use client";
 
 import { DrawState, DrawPhase } from "@/hooks/useLottery";
-import { formatCredits } from "@/lib/solana";
+import { formatCredits, getSolscanTxUrl } from "@/lib/solana";
+import { CLUSTER } from "@/constants";
 
 interface DrawHistoryProps {
   draws: DrawState[];
@@ -25,6 +26,7 @@ export function DrawHistory({ draws }: DrawHistoryProps) {
             <th className="py-2 pr-4 font-medium">Winning Numbers</th>
             <th className="py-2 pr-4 font-medium">Bonus</th>
             <th className="py-2 pr-4 font-medium text-right">Prize Pool</th>
+            <th className="py-2 pr-4 font-medium text-right">VRF</th>
             <th className="py-2 font-medium text-right">Status</th>
           </tr>
         </thead>
@@ -63,6 +65,9 @@ export function DrawHistory({ draws }: DrawHistoryProps) {
                 <td className="py-2.5 pr-4 text-right font-mono text-gold-primary">
                   {formatCredits(Number(draw.prizePool))} credits
                 </td>
+                <td className="py-2.5 pr-4 text-right">
+                  <VrfBadge vrfTxSig={draw.vrfTxSig} hasNumbers={!!draw.winningNumbers} />
+                </td>
                 <td className="py-2.5 text-right">
                   <StatusBadge phase={draw.state} />
                 </td>
@@ -73,6 +78,35 @@ export function DrawHistory({ draws }: DrawHistoryProps) {
       </table>
     </div>
   );
+}
+
+function VrfBadge({ vrfTxSig, hasNumbers }: { vrfTxSig: string | null; hasNumbers: boolean }) {
+  if (vrfTxSig) {
+    return (
+      <a
+        href={getSolscanTxUrl(vrfTxSig, CLUSTER)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 rounded-full bg-green-win/15 px-2 py-0.5 text-[11px] font-medium text-green-win transition-colors hover:bg-green-win/25"
+        title="Verified on-chain via MagicBlock VRF — click to view tx"
+      >
+        <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none">
+          <path d="M13.5 4.5L6.5 11.5L2.5 7.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+        VRF
+      </a>
+    );
+  }
+
+  if (hasNumbers) {
+    return (
+      <span className="inline-flex rounded-full bg-bg-surface px-2 py-0.5 text-[11px] font-medium text-text-muted">
+        RNG
+      </span>
+    );
+  }
+
+  return <span className="text-[11px] text-text-muted">—</span>;
 }
 
 function StatusBadge({ phase }: { phase: DrawPhase }) {
