@@ -116,7 +116,7 @@ export function useLottery() {
   // -----------------------------------------------------------------------
   const fetchDrawState = useCallback(async () => {
     try {
-      const res = await fetch("/api/lottery/draws?limit=20");
+      const res = await fetch("/api/lottery/draws?limit=7");
       if (!res.ok) {
         // API not yet configured — use mock
         setState((s) => ({
@@ -156,13 +156,14 @@ export function useLottery() {
         currentDraw = pastDraws.shift()!;
       }
 
-      const previousDraw = pastDraws[0] ?? null;
+      const cappedDraws = pastDraws.slice(0, 5);
+      const previousDraw = cappedDraws[0] ?? null;
 
       setState((s) => ({
         ...s,
         currentDraw,
         previousDraw,
-        previousDraws: pastDraws,
+        previousDraws: cappedDraws,
         poolVaultBalance: currentDraw?.prizePool ?? BigInt(0),
         loading: false,
       }));
