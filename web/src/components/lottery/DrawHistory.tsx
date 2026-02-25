@@ -1,7 +1,7 @@
 "use client";
 
-import { DrawState, DrawPhase } from "@/idl/lottery";
-import { formatGameTokens } from "@/lib/solana";
+import { DrawState, DrawPhase } from "@/hooks/useLottery";
+import { formatCredits } from "@/lib/solana";
 
 interface DrawHistoryProps {
   draws: DrawState[];
@@ -61,7 +61,7 @@ export function DrawHistory({ draws }: DrawHistoryProps) {
                   )}
                 </td>
                 <td className="py-2.5 pr-4 text-right font-mono text-gold-primary">
-                  {formatGameTokens(Number(draw.prizePool))} $GAME
+                  {formatCredits(Number(draw.prizePool))} credits
                 </td>
                 <td className="py-2.5 text-right">
                   <StatusBadge phase={draw.state} />

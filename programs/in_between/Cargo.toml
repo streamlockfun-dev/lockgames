@@ -23,4 +23,5 @@ idl-build = [
 anchor-lang = { version = "0.32.0", features = ["init-if-needed"] }
 anchor-spl = { version = "0.32.0", features = ["token_2022"] }
 ephemeral-vrf-sdk = { version = "0.2.3", features = ["anchor"] }
+ephemeral-rollups-sdk = { version = "0.8.5", features = ["anchor"] }
 blake3 = { workspace = true }

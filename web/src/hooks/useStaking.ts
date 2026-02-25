@@ -10,29 +10,55 @@ import {
 } from "@solana/web3.js";
 import {
   STAKING_PROGRAM_ID,
-  GAME_MINT,
   TOKEN_2022_PROGRAM_ID,
+  LOCK_TOKEN_DECIMALS,
 } from "@/constants";
 import {
   deriveConfigPda,
+  deriveLockMintPda,
   deriveLockVaultPda,
+  deriveUserStakePda,
   parseStakingConfig,
+  parseUserStake,
+  calculateCredits,
+  getMultiplier,
   StakingConfig,
+  UserStake,
+  STAKING_IDL,
 } from "@/idl/staking";
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
 // ---------------------------------------------------------------------------
-// Hook
+// IDL discriminators (from staking.json)
+// ---------------------------------------------------------------------------
+
+const DISC_FAUCET_MINT = Buffer.from([47, 229, 221, 88, 0, 56, 156, 38]);
+const DISC_STAKE_LOCK = Buffer.from([75, 131, 36, 194, 172, 29, 122, 94]);
+const DISC_UNSTAKE_LOCK = Buffer.from([61, 226, 73, 237, 195, 240, 235, 160]);
+
+// UserStake account discriminator
+const USER_STAKE_DISC = Buffer.from([102, 53, 163, 107, 9, 138, 87, 153]);
+
+// ---------------------------------------------------------------------------
+// State
 // ---------------------------------------------------------------------------
 
 export interface StakingState {
   config: StakingConfig | null;
+  lockMint: PublicKey | null;
   lockBalance: bigint;
-  gameBalance: bigint;
+  stakes: UserStake[];
+  stakePdas: PublicKey[];
   loading: boolean;
-  converting: boolean;
+  staking: boolean;
+  unstaking: boolean;
+  fauceting: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// Hook
+// ---------------------------------------------------------------------------
 
 export function useStaking() {
   const { connection } = useConnection();
@@ -40,16 +66,20 @@ export function useStaking() {
 
   const [state, setState] = useState<StakingState>({
     config: null,
+    lockMint: null,
     lockBalance: BigInt(0),
-    gameBalance: BigInt(0),
+    stakes: [],
+    stakePdas: [],
     loading: true,
-    converting: false,
+    staking: false,
+    unstaking: false,
+    fauceting: false,
   });
 
   const isProgramDeployed = !STAKING_PROGRAM_ID.equals(PublicKey.default);
 
   // -----------------------------------------------------------------------
-  // Fetch config & balances
+  // Fetch config, $LOCK balance, and active stakes
   // -----------------------------------------------------------------------
   const fetchState = useCallback(async () => {
     if (!isProgramDeployed) {
@@ -57,7 +87,6 @@ export function useStaking() {
         ...s,
         loading: false,
         lockBalance: BigInt(1_000_000_000_000), // Mock: 1000 $LOCK
-        gameBalance: BigInt(500_000_000_000),   // Mock: 500 $GAME
       }));
       return;
     }
@@ -67,22 +96,24 @@ export function useStaking() {
       const configAccount = await connection.getAccountInfo(configPda);
 
       let config: StakingConfig | null = null;
+      let lockMint: PublicKey | null = null;
       if (configAccount) {
         config = parseStakingConfig(configAccount.data as Buffer);
+        lockMint = config.lockMint;
       }
 
       let lockBalance = BigInt(0);
-      let gameBalance = BigInt(0);
+      const stakes: UserStake[] = [];
+      const stakePdas: PublicKey[] = [];
 
-      if (publicKey && config) {
+      if (publicKey && lockMint) {
         // Fetch $LOCK balance
         try {
-          const lockTokenProgram = await getMintTokenProgram(connection, config.lockMint);
           const lockAta = getAssociatedTokenAddressSync(
-            config.lockMint,
+            lockMint,
             publicKey,
             false,
-            lockTokenProgram
+            TOKEN_2022_PROGRAM_ID
           );
           const lockInfo = await connection.getTokenAccountBalance(lockAta);
           lockBalance = BigInt(lockInfo.value.amount);
@@ -90,26 +121,34 @@ export function useStaking() {
           // ATA doesn't exist yet
         }
 
-        // Fetch $GAME balance
+        // Fetch all UserStake accounts for this user via getProgramAccounts
         try {
-          const gameAta = getAssociatedTokenAddressSync(
-            config.gameMint,
-            publicKey,
-            false,
-            TOKEN_2022_PROGRAM_ID
-          );
-          const gameInfo = await connection.getTokenAccountBalance(gameAta);
-          gameBalance = BigInt(gameInfo.value.amount);
-        } catch {
-          // ATA doesn't exist yet
+          const accounts = await connection.getProgramAccounts(STAKING_PROGRAM_ID, {
+            filters: [
+              { dataSize: 70 }, // USER_STAKE_SIZE = 8 + 32 + 8 + 4 + 8 + 8 + 1 + 1 = 70
+              { memcmp: { offset: 0, bytes: USER_STAKE_DISC.toString("base64"), encoding: "base64" } },
+              { memcmp: { offset: 8, bytes: publicKey.toBase58() } },
+            ],
+          });
+          for (const { pubkey, account } of accounts) {
+            const parsed = parseUserStake(account.data as Buffer);
+            if (!parsed.withdrawn) {
+              stakes.push(parsed);
+              stakePdas.push(pubkey);
+            }
+          }
+        } catch (err) {
+          console.error("Failed to fetch stakes:", err);
         }
       }
 
       setState((s) => ({
         ...s,
         config,
+        lockMint,
         lockBalance,
-        gameBalance,
+        stakes,
+        stakePdas,
         loading: false,
       }));
     } catch (err) {
@@ -123,9 +162,9 @@ export function useStaking() {
   }, [fetchState]);
 
   // -----------------------------------------------------------------------
-  // Convert $LOCK → $GAME
+  // Faucet: mint $LOCK to user's wallet (devnet only)
   // -----------------------------------------------------------------------
-  const convertLockToGame = useCallback(
+  const faucetMint = useCallback(
     async (amount: bigint) => {
       if (!publicKey || !connected) {
         showTxError(new Error("Wallet not connected"));
@@ -136,86 +175,88 @@ export function useStaking() {
         return;
       }
 
-      setState((s) => ({ ...s, converting: true }));
+      setState((s) => ({ ...s, fauceting: true }));
 
       try {
         if (!isProgramDeployed) {
           await new Promise((r) => setTimeout(r, 1500));
           setState((s) => ({
             ...s,
-            converting: false,
-            lockBalance: s.lockBalance - amount,
-            gameBalance: s.gameBalance + amount,
+            fauceting: false,
+            lockBalance: s.lockBalance + amount,
           }));
-          showTxSuccess("mock-convert-" + Date.now(), `Converted ${amount} $LOCK to $GAME!`);
+          showTxSuccess("mock-faucet-" + Date.now(), "Faucet: minted $LOCK!");
           return;
         }
 
         const config = state.config;
-        if (!config) {
+        const lockMint = state.lockMint;
+        if (!config || !lockMint) {
           showTxError(new Error("Staking not initialized"));
+          setState((s) => ({ ...s, fauceting: false }));
           return;
         }
 
         const [configPda] = deriveConfigPda(STAKING_PROGRAM_ID);
-        const [lockVaultPda] = deriveLockVaultPda(STAKING_PROGRAM_ID);
-
-        const lockTokenProgram = await getMintTokenProgram(connection, config.lockMint);
-        const userLockAta = getAssociatedTokenAddressSync(
-          config.lockMint,
-          publicKey,
-          false,
-          lockTokenProgram
-        );
-        const userGameAta = getAssociatedTokenAddressSync(
-          config.gameMint,
+        const recipientAta = getAssociatedTokenAddressSync(
+          lockMint,
           publicKey,
           false,
           TOKEN_2022_PROGRAM_ID
         );
 
-        // Anchor discriminator for "convert_lock_to_game"
-        const discriminator = Buffer.from([
-          // SHA256("global:convert_lock_to_game")[0..8]
-          0x0b, 0xed, 0x60, 0x3b, 0x64, 0xb3, 0x3e, 0xf5,
-        ]);
-        const amountBuf = u64ToLeBytes(amount);
+        // Create ATA if needed
+        const ataInfo = await connection.getAccountInfo(recipientAta);
+        const ixs: TransactionInstruction[] = [];
 
-        const ix = new TransactionInstruction({
-          programId: STAKING_PROGRAM_ID,
-          keys: [
-            { pubkey: publicKey, isSigner: true, isWritable: true },
-            { pubkey: configPda, isSigner: false, isWritable: false },
-            { pubkey: config.lockMint, isSigner: false, isWritable: false },
-            { pubkey: config.gameMint, isSigner: false, isWritable: true },
-            { pubkey: userLockAta, isSigner: false, isWritable: true },
-            { pubkey: userGameAta, isSigner: false, isWritable: true },
-            { pubkey: lockVaultPda, isSigner: false, isWritable: true },
-            { pubkey: lockTokenProgram, isSigner: false, isWritable: false },
-            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
-          ],
-          data: Buffer.concat([discriminator, amountBuf]),
-        });
+        if (!ataInfo) {
+          const { createAssociatedTokenAccountInstruction } = await import("@solana/spl-token");
+          ixs.push(
+            createAssociatedTokenAccountInstruction(
+              publicKey,
+              recipientAta,
+              publicKey,
+              lockMint,
+              TOKEN_2022_PROGRAM_ID
+            )
+          );
+        }
 
-        const tx = new Transaction().add(ix);
+        const data = Buffer.concat([DISC_FAUCET_MINT, u64ToLeBytes(amount)]);
+
+        ixs.push(
+          new TransactionInstruction({
+            programId: STAKING_PROGRAM_ID,
+            keys: [
+              { pubkey: publicKey, isSigner: true, isWritable: true },
+              { pubkey: configPda, isSigner: false, isWritable: false },
+              { pubkey: lockMint, isSigner: false, isWritable: true },
+              { pubkey: recipientAta, isSigner: false, isWritable: true },
+              { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
+            ],
+            data,
+          })
+        );
+
+        const tx = new Transaction().add(...ixs);
         const sig = await sendTransaction(tx, connection);
         await connection.confirmTransaction(sig, "confirmed");
-        showTxSuccess(sig, "Converted $LOCK to $GAME!");
+        showTxSuccess(sig, "Faucet: minted $LOCK!");
         await fetchState();
       } catch (err) {
         showTxError(err);
       } finally {
-        setState((s) => ({ ...s, converting: false }));
+        setState((s) => ({ ...s, fauceting: false }));
       }
     },
-    [publicKey, connected, connection, sendTransaction, state.config, isProgramDeployed, fetchState]
+    [publicKey, connected, connection, sendTransaction, state.config, state.lockMint, isProgramDeployed, fetchState]
   );
 
   // -----------------------------------------------------------------------
-  // Convert $GAME → $LOCK
+  // Stake $LOCK with a lock-up duration
   // -----------------------------------------------------------------------
-  const convertGameToLock = useCallback(
-    async (amount: bigint) => {
+  const stakeLock = useCallback(
+    async (amount: bigint, lockHours: number) => {
       if (!publicKey || !connected) {
         showTxError(new Error("Wallet not connected"));
         return;
@@ -224,85 +265,197 @@ export function useStaking() {
         showTxError(new Error("Amount must be greater than zero"));
         return;
       }
+      if (lockHours < 1 || lockHours > 72) {
+        showTxError(new Error("Lock duration must be 1-72 hours"));
+        return;
+      }
 
-      setState((s) => ({ ...s, converting: true }));
+      setState((s) => ({ ...s, staking: true }));
 
       try {
         if (!isProgramDeployed) {
           await new Promise((r) => setTimeout(r, 1500));
+          const credits = calculateCredits(amount, lockHours);
           setState((s) => ({
             ...s,
-            converting: false,
-            lockBalance: s.lockBalance + amount,
-            gameBalance: s.gameBalance - amount,
+            staking: false,
+            lockBalance: s.lockBalance - amount,
           }));
-          showTxSuccess("mock-convert-" + Date.now(), `Converted ${amount} $GAME to $LOCK!`);
+          showTxSuccess(
+            "mock-stake-" + Date.now(),
+            `Staked $LOCK for ${lockHours}h (${getMultiplier(lockHours).toFixed(2)}x = ${Number(credits) / 1e9} credits)`
+          );
           return;
         }
 
         const config = state.config;
-        if (!config) {
+        const lockMint = state.lockMint;
+        if (!config || !lockMint) {
           showTxError(new Error("Staking not initialized"));
+          setState((s) => ({ ...s, staking: false }));
           return;
         }
 
         const [configPda] = deriveConfigPda(STAKING_PROGRAM_ID);
         const [lockVaultPda] = deriveLockVaultPda(STAKING_PROGRAM_ID);
+        const stakeId = BigInt(Date.now());
+        const [userStakePda] = deriveUserStakePda(publicKey, stakeId, STAKING_PROGRAM_ID);
 
-        const lockTokenProgram = await getMintTokenProgram(connection, config.lockMint);
         const userLockAta = getAssociatedTokenAddressSync(
-          config.lockMint,
-          publicKey,
-          false,
-          lockTokenProgram
-        );
-        const userGameAta = getAssociatedTokenAddressSync(
-          config.gameMint,
+          lockMint,
           publicKey,
           false,
           TOKEN_2022_PROGRAM_ID
         );
 
-        // Anchor discriminator for "convert_game_to_lock"
-        const discriminator = Buffer.from([
-          0xd1, 0x4a, 0x2e, 0x67, 0x89, 0x3c, 0xb2, 0x1f,
-        ]);
-        const amountBuf = u64ToLeBytes(amount);
+        // Data: disc + amount(u64) + lock_hours(u32) + _stake_id(u64)
+        const data = Buffer.alloc(8 + 8 + 4 + 8);
+        DISC_STAKE_LOCK.copy(data, 0);
+        data.writeBigUInt64LE(BigInt.asUintN(64, amount), 8);
+        data.writeUInt32LE(lockHours, 16);
+        data.writeBigUInt64LE(BigInt.asUintN(64, stakeId), 20);
 
         const ix = new TransactionInstruction({
           programId: STAKING_PROGRAM_ID,
           keys: [
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: configPda, isSigner: false, isWritable: false },
-            { pubkey: config.lockMint, isSigner: false, isWritable: false },
-            { pubkey: config.gameMint, isSigner: false, isWritable: true },
+            { pubkey: lockMint, isSigner: false, isWritable: false },
             { pubkey: userLockAta, isSigner: false, isWritable: true },
-            { pubkey: userGameAta, isSigner: false, isWritable: true },
             { pubkey: lockVaultPda, isSigner: false, isWritable: true },
-            { pubkey: lockTokenProgram, isSigner: false, isWritable: false },
+            { pubkey: userStakePda, isSigner: false, isWritable: true },
             { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
+            { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
           ],
-          data: Buffer.concat([discriminator, amountBuf]),
+          data,
         });
 
         const tx = new Transaction().add(ix);
         const sig = await sendTransaction(tx, connection);
         await connection.confirmTransaction(sig, "confirmed");
-        showTxSuccess(sig, "Converted $GAME to $LOCK!");
+
+        // Credit Supabase
+        try {
+          await fetch("/api/credits/stake", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              wallet: publicKey.toBase58(),
+              stakePda: userStakePda.toBase58(),
+              depositTx: sig,
+            }),
+          });
+        } catch (creditErr) {
+          console.error("Failed to credit Supabase (stake still recorded on-chain):", creditErr);
+        }
+
+        const credits = calculateCredits(amount, lockHours);
+        showTxSuccess(
+          sig,
+          `Staked $LOCK for ${lockHours}h (${getMultiplier(lockHours).toFixed(2)}x = ${Number(credits) / 1e9} credits)`
+        );
         await fetchState();
       } catch (err) {
         showTxError(err);
       } finally {
-        setState((s) => ({ ...s, converting: false }));
+        setState((s) => ({ ...s, staking: false }));
       }
     },
-    [publicKey, connected, connection, sendTransaction, state.config, isProgramDeployed, fetchState]
+    [publicKey, connected, connection, sendTransaction, state.config, state.lockMint, isProgramDeployed, fetchState]
+  );
+
+  // -----------------------------------------------------------------------
+  // Unstake $LOCK (after lock-up period expires)
+  // -----------------------------------------------------------------------
+  const unstakeLock = useCallback(
+    async (userStakePda: PublicKey) => {
+      if (!publicKey || !connected) {
+        showTxError(new Error("Wallet not connected"));
+        return;
+      }
+
+      setState((s) => ({ ...s, unstaking: true }));
+
+      try {
+        if (!isProgramDeployed) {
+          await new Promise((r) => setTimeout(r, 1500));
+          setState((s) => ({
+            ...s,
+            unstaking: false,
+            lockBalance: s.lockBalance + BigInt(100_000_000_000),
+          }));
+          showTxSuccess("mock-unstake-" + Date.now(), "Unstaked $LOCK!");
+          return;
+        }
+
+        const config = state.config;
+        const lockMint = state.lockMint;
+        if (!config || !lockMint) {
+          showTxError(new Error("Staking not initialized"));
+          setState((s) => ({ ...s, unstaking: false }));
+          return;
+        }
+
+        const [configPda] = deriveConfigPda(STAKING_PROGRAM_ID);
+        const [lockVaultPda] = deriveLockVaultPda(STAKING_PROGRAM_ID);
+        const userLockAta = getAssociatedTokenAddressSync(
+          lockMint,
+          publicKey,
+          false,
+          TOKEN_2022_PROGRAM_ID
+        );
+
+        const ix = new TransactionInstruction({
+          programId: STAKING_PROGRAM_ID,
+          keys: [
+            { pubkey: publicKey, isSigner: true, isWritable: true },
+            { pubkey: configPda, isSigner: false, isWritable: false },
+            { pubkey: lockMint, isSigner: false, isWritable: false },
+            { pubkey: userLockAta, isSigner: false, isWritable: true },
+            { pubkey: lockVaultPda, isSigner: false, isWritable: true },
+            { pubkey: userStakePda, isSigner: false, isWritable: true },
+            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
+          ],
+          data: DISC_UNSTAKE_LOCK,
+        });
+
+        const tx = new Transaction().add(ix);
+        const sig = await sendTransaction(tx, connection);
+        await connection.confirmTransaction(sig, "confirmed");
+
+        // Debit credits in Supabase
+        try {
+          await fetch("/api/credits/unstake", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              wallet: publicKey.toBase58(),
+              stakePda: userStakePda.toBase58(),
+              withdrawTx: sig,
+            }),
+          });
+        } catch (creditErr) {
+          console.error("Failed to debit Supabase (unstake still recorded on-chain):", creditErr);
+        }
+
+        showTxSuccess(sig, "Unstaked $LOCK!");
+        await fetchState();
+      } catch (err) {
+        showTxError(err);
+      } finally {
+        setState((s) => ({ ...s, unstaking: false }));
+      }
+    },
+    [publicKey, connected, connection, sendTransaction, state.config, state.lockMint, isProgramDeployed, fetchState]
   );
 
   return {
     ...state,
-    convertLockToGame,
-    convertGameToLock,
+    faucetMint,
+    stakeLock,
+    unstakeLock,
+    calculateCredits,
+    getMultiplier,
     refetch: fetchState,
   };
 }
@@ -319,17 +472,4 @@ function u64ToLeBytes(value: bigint): Buffer {
     v >>= BigInt(8);
   }
   return buf;
-}
-
-/** Determine which token program owns a given mint */
-async function getMintTokenProgram(
-  connection: import("@solana/web3.js").Connection,
-  mint: PublicKey
-): Promise<PublicKey> {
-  const info = await connection.getAccountInfo(mint);
-  if (info && info.owner.equals(TOKEN_2022_PROGRAM_ID)) {
-    return TOKEN_2022_PROGRAM_ID;
-  }
-  // Default to standard SPL Token
-  return new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 }

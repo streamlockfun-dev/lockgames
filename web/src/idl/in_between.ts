@@ -32,6 +32,10 @@ export interface Table {
   maxPlayers: number;
   bump: number;
   turnCount: number;
+  /** Per-player net P&L in base units (positive = winnings, negative = losses) */
+  balances: bigint[];
+  /** Whether each player has been settled after game ends */
+  settled: boolean[];
   createdAt: number; // unix timestamp (seconds) — client-side, not on-chain
 }
 
@@ -84,23 +88,46 @@ export function deriveTurnPda(
   );
 }
 
-/** Escrow vault token account PDA (holds $GAME tokens) */
-export function deriveEscrowVaultPda(
-  tableId: bigint,
+// ---------------------------------------------------------------------------
+// Delegation PDA derivation (MagicBlock Ephemeral Rollups)
+// ---------------------------------------------------------------------------
+
+const DELEGATION_PROGRAM_ID = new PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
+
+// Seeds used by the #[delegate] macro (from ephemeral-rollups-sdk)
+const DELEGATE_BUFFER_TAG = Buffer.from("buffer");
+const DELEGATION_RECORD_TAG = Buffer.from("delegation");
+const DELEGATION_METADATA_TAG = Buffer.from("delegation-metadata");
+
+/** Derive the delegation buffer PDA for a given account (owned by our program) */
+export function deriveDelegateBufferPda(
+  account: PublicKey,
   programId: PublicKey
 ): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
-    [Buffer.from("escrow_vault"), Buffer.from(new BigUint64Array([tableId]).buffer)],
+    [DELEGATE_BUFFER_TAG, account.toBuffer()],
     programId
   );
 }
 
-/** @deprecated Use deriveEscrowVaultPda instead */
-export function deriveEscrowPda(
-  tableId: bigint,
-  programId: PublicKey
+/** Derive the delegation record PDA for a given account (owned by delegation program) */
+export function deriveDelegationRecordPda(
+  account: PublicKey
 ): [PublicKey, number] {
-  return deriveEscrowVaultPda(tableId, programId);
+  return PublicKey.findProgramAddressSync(
+    [DELEGATION_RECORD_TAG, account.toBuffer()],
+    DELEGATION_PROGRAM_ID
+  );
+}
+
+/** Derive the delegation metadata PDA for a given account (owned by delegation program) */
+export function deriveDelegationMetadataPda(
+  account: PublicKey
+): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [DELEGATION_METADATA_TAG, account.toBuffer()],
+    DELEGATION_PROGRAM_ID
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -145,8 +172,27 @@ export function parseTable(data: Buffer): Table {
   o += 1;
 
   const turnCount = data.readUInt32LE(o);
+  o += 4;
 
-  return { tableId, players, buyInAmount, pot, currentTurnIndex, state, maxPlayers, bump, turnCount, createdAt: Math.floor(Date.now() / 1000) };
+  // Vec<i64> balances
+  const balancesLen = data.readUInt32LE(o);
+  o += 4;
+  const balances: bigint[] = [];
+  for (let i = 0; i < balancesLen; i++) {
+    balances.push(data.readBigInt64LE(o));
+    o += 8;
+  }
+
+  // Vec<bool> settled
+  const settledLen = data.readUInt32LE(o);
+  o += 4;
+  const settled: boolean[] = [];
+  for (let i = 0; i < settledLen; i++) {
+    settled.push(data.readUInt8(o) !== 0);
+    o += 1;
+  }
+
+  return { tableId, players, buyInAmount, pot, currentTurnIndex, state, maxPlayers, bump, turnCount, balances, settled, createdAt: Math.floor(Date.now() / 1000) };
 }
 
 export function parseTurn(data: Buffer): Turn {

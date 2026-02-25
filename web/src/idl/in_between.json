@@ -1,5 +1,5 @@
 {
-  "address": "6QMUAQtYqv7VXdtv3nevyvFKfSYrcC46hczskr532Vq2",
+  "address": "BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31",
   "metadata": {
     "name": "in_between",
     "version": "0.1.0",
@@ -44,6 +44,9 @@
     },
     {
       "name": "callback_resolve_turn",
+      "docs": [
+        "VRF callback — resolves the turn using balance tracking."
+      ],
       "discriminator": [
         9,
         96,
@@ -67,55 +70,6 @@
         {
           "name": "table",
           "writable": true
-        },
-        {
-          "name": "escrow_vault",
-          "docs": [
-            "Escrow vault token account — validated by seeds"
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  101,
-                  115,
-                  99,
-                  114,
-                  111,
-                  119,
-                  95,
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "table.table_id",
-                "account": "Table"
-              }
-            ]
-          }
-        },
-        {
-          "name": "player_game_account",
-          "docs": [
-            "Player's $GAME token account to receive refund"
-          ],
-          "writable": true
-        },
-        {
-          "name": "game_mint",
-          "docs": [
-            "$GAME token mint"
-          ]
-        },
-        {
-          "name": "token_program"
         }
       ],
       "args": [
@@ -132,6 +86,9 @@
     },
     {
       "name": "close_table",
+      "docs": [
+        "Close the table (reclaim rent). All settlement is off-chain via API."
+      ],
       "discriminator": [
         149,
         214,
@@ -170,55 +127,6 @@
               }
             ]
           }
-        },
-        {
-          "name": "game_mint",
-          "docs": [
-            "$GAME token mint"
-          ]
-        },
-        {
-          "name": "escrow_vault",
-          "docs": [
-            "Escrow vault token account"
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  101,
-                  115,
-                  99,
-                  114,
-                  111,
-                  119,
-                  95,
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "table.table_id",
-                "account": "Table"
-              }
-            ]
-          }
-        },
-        {
-          "name": "host_game_account",
-          "docs": [
-            "Host's $GAME token account to receive remaining tokens"
-          ],
-          "writable": true
-        },
-        {
-          "name": "token_program"
         }
       ],
       "args": [
@@ -230,6 +138,9 @@
     },
     {
       "name": "create_table",
+      "docs": [
+        "Create a new table. Buy-in credits are handled off-chain (Supabase)."
+      ],
       "discriminator": [
         214,
         142,
@@ -267,54 +178,6 @@
               }
             ]
           }
-        },
-        {
-          "name": "game_mint",
-          "docs": [
-            "$GAME token mint"
-          ]
-        },
-        {
-          "name": "escrow_vault",
-          "docs": [
-            "Escrow vault token account — holds $GAME, authority = table PDA"
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  101,
-                  115,
-                  99,
-                  114,
-                  111,
-                  119,
-                  95,
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
-              },
-              {
-                "kind": "arg",
-                "path": "table_id"
-              }
-            ]
-          }
-        },
-        {
-          "name": "payer_game_account",
-          "docs": [
-            "Player's $GAME token account"
-          ],
-          "writable": true
-        },
-        {
-          "name": "token_program"
         },
         {
           "name": "system_program",
@@ -444,7 +307,374 @@
       ]
     },
     {
+      "name": "delegate_table",
+      "docs": [
+        "Delegate table + turn PDAs to the Ephemeral Rollup validator."
+      ],
+      "discriminator": [
+        161,
+        66,
+        67,
+        113,
+        58,
+        219,
+        238,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                155,
+                180,
+                72,
+                66,
+                142,
+                117,
+                18,
+                77,
+                131,
+                132,
+                1,
+                181,
+                239,
+                225,
+                77,
+                234,
+                130,
+                4,
+                19,
+                237,
+                56,
+                218,
+                91,
+                21,
+                173,
+                49,
+                45,
+                230,
+                106,
+                40,
+                139,
+                188
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "buffer_turn",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "turn"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                155,
+                180,
+                72,
+                66,
+                142,
+                117,
+                18,
+                77,
+                131,
+                132,
+                1,
+                181,
+                239,
+                225,
+                77,
+                234,
+                130,
+                4,
+                19,
+                237,
+                56,
+                218,
+                91,
+                21,
+                173,
+                49,
+                45,
+                230,
+                106,
+                40,
+                139,
+                188
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_turn",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "turn"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_turn",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "turn"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "turn",
+          "writable": true
+        },
+        {
+          "name": "owner_program",
+          "address": "BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31"
+        },
+        {
+          "name": "delegation_program",
+          "address": "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "finish_game",
+      "docs": [
+        "Mark the game as finished (can be called by host when ready to end).",
+        "In practice the game ends when pot == 0 (auto-set in callback_resolve_turn)."
+      ],
+      "discriminator": [
+        168,
+        120,
+        86,
+        113,
+        64,
+        116,
+        2,
+        146
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "Table"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "join_table",
+      "docs": [
+        "Join an existing table. Buy-in credits are handled off-chain (Supabase)."
+      ],
       "discriminator": [
         14,
         117,
@@ -483,55 +713,6 @@
               }
             ]
           }
-        },
-        {
-          "name": "game_mint",
-          "docs": [
-            "$GAME token mint"
-          ]
-        },
-        {
-          "name": "escrow_vault",
-          "docs": [
-            "Escrow vault token account"
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  101,
-                  115,
-                  99,
-                  114,
-                  111,
-                  119,
-                  95,
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "table.table_id",
-                "account": "Table"
-              }
-            ]
-          }
-        },
-        {
-          "name": "payer_game_account",
-          "docs": [
-            "Player's $GAME token account"
-          ],
-          "writable": true
-        },
-        {
-          "name": "token_program"
         }
       ],
       "args": [
@@ -543,6 +724,9 @@
     },
     {
       "name": "place_bet",
+      "docs": [
+        "Place a bet — runs on ER (balance tracking only)."
+      ],
       "discriminator": [
         222,
         62,
@@ -605,55 +789,6 @@
           }
         },
         {
-          "name": "game_mint",
-          "docs": [
-            "$GAME token mint"
-          ]
-        },
-        {
-          "name": "escrow_vault",
-          "docs": [
-            "Escrow vault token account"
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  101,
-                  115,
-                  99,
-                  114,
-                  111,
-                  119,
-                  95,
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "table.table_id",
-                "account": "Table"
-              }
-            ]
-          }
-        },
-        {
-          "name": "payer_game_account",
-          "docs": [
-            "Player's $GAME token account"
-          ],
-          "writable": true
-        },
-        {
-          "name": "token_program"
-        },
-        {
           "name": "oracle_queue",
           "writable": true
         },
@@ -702,7 +837,47 @@
       ]
     },
     {
+      "name": "process_undelegation",
+      "discriminator": [
+        196,
+        28,
+        41,
+        206,
+        48,
+        37,
+        51,
+        167
+      ],
+      "accounts": [
+        {
+          "name": "base_account",
+          "writable": true
+        },
+        {
+          "name": "buffer"
+        },
+        {
+          "name": "payer",
+          "writable": true
+        },
+        {
+          "name": "system_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "account_seeds",
+          "type": {
+            "vec": "bytes"
+          }
+        }
+      ]
+    },
+    {
       "name": "skip_turn",
+      "docs": [
+        "Skip turn — runs on ER (balance tracking)."
+      ],
       "discriminator": [
         165,
         254,
@@ -763,55 +938,6 @@
               }
             ]
           }
-        },
-        {
-          "name": "game_mint",
-          "docs": [
-            "$GAME token mint"
-          ]
-        },
-        {
-          "name": "escrow_vault",
-          "docs": [
-            "Escrow vault token account"
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  101,
-                  115,
-                  99,
-                  114,
-                  111,
-                  119,
-                  95,
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "table.table_id",
-                "account": "Table"
-              }
-            ]
-          }
-        },
-        {
-          "name": "payer_game_account",
-          "docs": [
-            "Player's $GAME token account"
-          ],
-          "writable": true
-        },
-        {
-          "name": "token_program"
         },
         {
           "name": "oracle_queue",
@@ -955,6 +1081,89 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "undelegate_table",
+      "docs": [
+        "Undelegate table + turn PDAs back to the base layer."
+      ],
+      "discriminator": [
+        130,
+        193,
+        124,
+        218,
+        83,
+        75,
+        188,
+        233
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "Table"
+              }
+            ]
+          }
+        },
+        {
+          "name": "turn",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  117,
+                  114,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "Table"
+              }
+            ]
+          }
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "magic_context",
+          "writable": true,
+          "address": "MagicContext1111111111111111111111111111111"
         }
       ],
       "args": [
@@ -1112,6 +1321,24 @@
           {
             "name": "turn_count",
             "type": "u32"
+          },
+          {
+            "name": "balances",
+            "docs": [
+              "Per-player net P&L in base units (positive = winnings, negative = losses)"
+            ],
+            "type": {
+              "vec": "i64"
+            }
+          },
+          {
+            "name": "settled",
+            "docs": [
+              "Whether each player has been settled (credits paid out) after game ends"
+            ],
+            "type": {
+              "vec": "bool"
+            }
           }
         ]
       }

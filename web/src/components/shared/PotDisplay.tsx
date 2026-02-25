@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatGameTokens } from "@/lib/solana";
+import { formatCredits } from "@/lib/solana";
 
 interface PotDisplayProps {
-  /** Amount in $GAME base units (bigint or number). */
+  /** Amount in credit base units (bigint or number). */
   amount: number | bigint;
   label?: string;
   size?: "sm" | "md" | "lg";
@@ -53,7 +53,7 @@ export function PotDisplay({
     };
   }, [numAmount]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const formatted = formatGameTokens(displayValue);
+  const formatted = formatCredits(displayValue);
 
   return (
     <div className="flex flex-col items-center" aria-live="polite" aria-atomic="true">
@@ -62,9 +62,9 @@ export function PotDisplay({
       </span>
       <span
         className={`font-bold tabular-nums text-gold-primary ${SIZE_CLASSES[size]}`}
-        aria-label={`${label}: ${formatted} $GAME`}
+        aria-label={`${label}: ${formatted} credits`}
       >
-        {formatted} $GAME
+        {formatted} credits
       </span>
     </div>
   );

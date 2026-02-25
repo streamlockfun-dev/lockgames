@@ -13,14 +13,13 @@ import { BuyMultipleModal } from "@/components/lottery/BuyMultipleModal";
 import { DrawReveal } from "@/components/lottery/DrawReveal";
 import { TicketCard } from "@/components/lottery/TicketCard";
 import { DrawHistory } from "@/components/lottery/DrawHistory";
-import { useLottery } from "@/hooks/useLottery";
-import { DrawPhase } from "@/idl/lottery";
+import { useLottery, DrawPhase } from "@/hooks/useLottery";
 import {
   LOTTERY_NUMBERS_COUNT,
   LOTTERY_MAX_NUMBER,
   LOTTERY_TICKET_PRICE,
 } from "@/constants";
-import { formatGameTokens } from "@/lib/solana";
+import { formatCredits } from "@/lib/solana";
 
 export default function LotteryPage() {
   const { connected } = useWallet();
@@ -285,7 +284,7 @@ export default function LotteryPage() {
               >
                 {buying
                   ? "Purchasing..."
-                  : `Buy Ticket — ${formatGameTokens(LOTTERY_TICKET_PRICE)} $GAME`}
+                  : `Buy Ticket — ${formatCredits(LOTTERY_TICKET_PRICE)} credits`}
               </button>
               <button
                 onClick={() => setMultiModalOpen(true)}
@@ -362,7 +361,7 @@ export default function LotteryPage() {
                   </span>
                 </div>
                 <div className="text-sm text-text-muted">
-                  Prize Pool: {formatGameTokens(Number(previousDraw.prizePool))} $GAME
+                  Prize Pool: {formatCredits(Number(previousDraw.prizePool))} credits
                   {" · "}
                   {Number(previousDraw.ticketCount)} tickets sold
                 </div>
@@ -474,7 +473,7 @@ export default function LotteryPage() {
             <h3 className="mb-1 font-semibold text-gold-primary">How to Play</h3>
             <p>
               Pick 6 numbers from 1 to 49, or use Quick Pick for random
-              selection. Buy a ticket for {formatGameTokens(LOTTERY_TICKET_PRICE)} $GAME.
+              selection. Buy a ticket for {formatCredits(LOTTERY_TICKET_PRICE)} credits.
               A draw happens every 5 minutes.
             </p>
           </section>
@@ -482,9 +481,8 @@ export default function LotteryPage() {
           <section>
             <h3 className="mb-1 font-semibold text-gold-primary">Draw</h3>
             <p>
-              7 numbers are drawn using MagicBlock VRF (Verifiable Random
-              Function): 6 main numbers + 1 bonus number. All randomness is
-              provably fair and verifiable on-chain.
+              7 numbers are drawn using cryptographic randomness: 6 main
+              numbers + 1 bonus number. All draws are provably fair.
             </p>
           </section>
 
@@ -509,15 +507,15 @@ export default function LotteryPage() {
               </li>
               <li>
                 <span className="text-text-primary">Group 5:</span> Match 4 —
-                0.01 $GAME per winner
+                0.01 credits per winner
               </li>
               <li>
                 <span className="text-text-primary">Group 6:</span> Match 3 +
-                bonus — 0.005 $GAME per winner
+                bonus — 0.005 credits per winner
               </li>
               <li>
                 <span className="text-text-primary">Group 7:</span> Match 3 —
-                0.003 $GAME per winner
+                0.003 credits per winner
               </li>
             </ul>
           </section>

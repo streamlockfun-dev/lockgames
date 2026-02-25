@@ -1,0 +1,518 @@
+{
+  "address": "ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH",
+  "metadata": {
+    "name": "staking",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "1:1 $LOCK <-> $GAME token conversion using Token-2022"
+  },
+  "instructions": [
+    {
+      "name": "faucet_mint",
+      "docs": [
+        "Mint $LOCK tokens to any wallet (devnet faucet). Permissionless."
+      ],
+      "discriminator": [
+        47,
+        229,
+        221,
+        88,
+        0,
+        56,
+        156,
+        38
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lock_mint",
+          "writable": true
+        },
+        {
+          "name": "recipient_token_account",
+          "docs": [
+            "Recipient's $LOCK token account (must already exist)"
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "Initialize the staking program. Creates the $LOCK mint (Token-2022)",
+        "and the $LOCK vault. Called once by admin."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lock_mint",
+          "docs": [
+            "$LOCK token mint — created by this program (Token-2022)"
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  99,
+                  107,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lock_vault",
+          "docs": [
+            "$LOCK vault — holds staked $LOCK tokens, authority = config PDA"
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  99,
+                  107,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "docs": [
+            "Token-2022 program for $LOCK"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "lock_token_decimals",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "stake_lock",
+      "docs": [
+        "Stake $LOCK with a lock-up period (1–72 hours).",
+        "Transfers $LOCK to vault. Credits are calculated off-chain based on",
+        "lock_amount, lock_hours, and the multiplier formula."
+      ],
+      "discriminator": [
+        75,
+        131,
+        36,
+        194,
+        172,
+        29,
+        122,
+        94
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lock_mint"
+        },
+        {
+          "name": "user_lock_account",
+          "docs": [
+            "User's $LOCK token account"
+          ],
+          "writable": true
+        },
+        {
+          "name": "lock_vault",
+          "docs": [
+            "$LOCK vault"
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  99,
+                  107,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "user_stake",
+          "docs": [
+            "Per-user stake PDA — seeds: [\"stake\", user, stake_id]",
+            "Client generates a unique stake_id (e.g. Date.now()) for each stake."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  107,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "arg",
+                "path": "stake_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "lock_hours",
+          "type": "u32"
+        },
+        {
+          "name": "_stake_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "unstake_lock",
+      "docs": [
+        "Unstake $LOCK after the lock-up period expires.",
+        "Returns $LOCK from vault to user. Marks stake as withdrawn."
+      ],
+      "discriminator": [
+        61,
+        226,
+        73,
+        237,
+        195,
+        240,
+        235,
+        160
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lock_mint"
+        },
+        {
+          "name": "user_lock_account",
+          "docs": [
+            "User's $LOCK token account"
+          ],
+          "writable": true
+        },
+        {
+          "name": "lock_vault",
+          "docs": [
+            "$LOCK vault"
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  99,
+                  107,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "user_stake",
+          "docs": [
+            "The user's stake PDA"
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "UserStake",
+      "discriminator": [
+        102,
+        53,
+        163,
+        107,
+        9,
+        138,
+        87,
+        153
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidLockDuration",
+      "msg": "Lock duration must be 1–72 hours"
+    },
+    {
+      "code": 6002,
+      "name": "LockNotExpired",
+      "msg": "Lock-up period has not expired yet"
+    },
+    {
+      "code": 6003,
+      "name": "AlreadyWithdrawn",
+      "msg": "Stake has already been withdrawn"
+    },
+    {
+      "code": 6004,
+      "name": "FaucetLimitExceeded",
+      "msg": "Faucet limit: max 1000 $LOCK per call"
+    }
+  ],
+  "types": [
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "lock_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "lock_mint_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UserStake",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "lock_amount",
+            "type": "u64"
+          },
+          {
+            "name": "lock_duration",
+            "type": "u32"
+          },
+          {
+            "name": "locked_until",
+            "type": "i64"
+          },
+          {
+            "name": "credited_amount",
+            "type": "u64"
+          },
+          {
+            "name": "withdrawn",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}

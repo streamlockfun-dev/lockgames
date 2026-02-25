@@ -1,8 +1,8 @@
 "use client";
 
-import { Ticket } from "@/idl/lottery";
+import { Ticket } from "@/hooks/useLottery";
 import { countMatches, getLotteryPrizeGroup } from "@/lib/cardUtils";
-import { formatGameTokens } from "@/lib/solana";
+import { formatCredits } from "@/lib/solana";
 
 interface TicketCardProps {
   ticket: Ticket;
@@ -30,7 +30,7 @@ const POOL_SHARES: Record<number, number> = {
   4: 0.03,
 };
 
-/** Fixed prize amounts ($GAME base units) for groups 5–7 */
+/** Fixed prize amounts (credit base units) for groups 5–7 */
 const FIXED_PRIZES: Record<number, number> = {
   5: 10_000_000,
   6: 5_000_000,
@@ -39,10 +39,10 @@ const FIXED_PRIZES: Record<number, number> = {
 
 function formatPrize(group: number, poolAmount?: number): string | null {
   if (group <= 0) return null;
-  if (group >= 5) return `${formatGameTokens(FIXED_PRIZES[group])} $GAME`;
+  if (group >= 5) return `${formatCredits(FIXED_PRIZES[group])} credits`;
   if (poolAmount) {
     const amount = Math.floor(poolAmount * POOL_SHARES[group]);
-    return `~${formatGameTokens(amount)} $GAME`;
+    return `~${formatCredits(amount)} credits`;
   }
   return `${(POOL_SHARES[group] * 100).toFixed(1)}% of pool`;
 }

@@ -5,7 +5,7 @@ resolution = true
 skip-lint = false
 
 [programs.devnet]
-in_between = "6QMUAQtYqv7VXdtv3nevyvFKfSYrcC46hczskr532Vq2"
+in_between = "BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31"
 lottery = "8a7tMWTAapXf9J79tRvYXnzDHgR6pUQc8cXiQ3gRsMUz"
 staking = "ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH"
 
@@ -14,7 +14,7 @@ url = "https://api.apr.dev"
 
 [provider]
 cluster = "Devnet"
-wallet = "~/.config/solana/id.json"
+wallet = "~/.config/solana/deployer-devnet.json"
 
 [scripts]
 test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"

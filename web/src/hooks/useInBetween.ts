@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import {
+  Connection,
   PublicKey,
   Transaction,
   TransactionInstruction,
@@ -15,9 +16,9 @@ import {
   IN_BETWEEN_MAX_PLAYERS,
   IN_BETWEEN_MIN_BUY_IN,
   IN_BETWEEN_SKIP_FEE,
-  GAME_MINT,
-  TOKEN_2022_PROGRAM_ID,
-  GAME_TOKEN_DECIMALS,
+  LOCK_TOKEN_DECIMALS,
+  DELEGATION_PROGRAM_ID,
+  getErValidator,
 } from "@/constants";
 import {
   Table,
@@ -29,15 +30,17 @@ import {
   IDL,
   deriveTablePda,
   deriveTurnPda,
-  deriveEscrowVaultPda,
+  deriveDelegateBufferPda,
+  deriveDelegationRecordPda,
+  deriveDelegationMetadataPda,
   parseTable,
   parseTurn,
 } from "@/idl/in_between";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
-const GAME_UNIT = 10 ** GAME_TOKEN_DECIMALS; // 1 $GAME in base units
 import { isInBetween, hitsPost, isPair } from "@/lib/cardUtils";
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
+
+const CREDIT_UNIT = 10 ** LOCK_TOKEN_DECIMALS; // 1 credit in base units
 
 // ---------------------------------------------------------------------------
 // VRF constants (MagicBlock)
@@ -50,6 +53,18 @@ function deriveProgramIdentityPda(programId: PublicKey): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
     [Buffer.from("identity")],
     programId
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ER (Ephemeral Rollup) connection helper
+// ---------------------------------------------------------------------------
+
+function useErConnection(): Connection {
+  const erValidator = getErValidator();
+  return useMemo(
+    () => new Connection(erValidator.endpoint, "confirmed"),
+    [erValidator.endpoint]
   );
 }
 
@@ -68,6 +83,56 @@ function getDiscriminator(instructionName: string): Buffer {
 
 function encodeBigUint64LE(value: bigint): Buffer {
   return Buffer.from(new BigUint64Array([value]).buffer);
+}
+
+// ---------------------------------------------------------------------------
+// Credit API helpers (fire-and-forget with error logging)
+// ---------------------------------------------------------------------------
+
+async function debitCreditsForCreateTable(
+  wallet: string,
+  tableId: string,
+  buyInAmount: string
+): Promise<void> {
+  try {
+    await fetch("/api/credits/inbetween/create-table", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wallet, tableId, buyInAmount }),
+    });
+  } catch (err) {
+    console.error("[credits] Failed to debit credits for create-table:", err);
+  }
+}
+
+async function debitCreditsForJoinTable(
+  wallet: string,
+  tableId: string
+): Promise<void> {
+  try {
+    await fetch("/api/credits/inbetween/join-table", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wallet, tableId }),
+    });
+  } catch (err) {
+    console.error("[credits] Failed to debit credits for join-table:", err);
+  }
+}
+
+async function settleCredits(
+  wallet: string,
+  tableId: string
+): Promise<void> {
+  try {
+    await fetch("/api/credits/inbetween/settle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wallet, tableId }),
+    });
+  } catch (err) {
+    console.error("[credits] Failed to settle credits:", err);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -94,6 +159,8 @@ function createMockTable(
     maxPlayers,
     bump: 0,
     turnCount: 0,
+    balances: [BigInt(0)],
+    settled: [false],
     createdAt: Math.floor(Date.now() / 1000),
   };
 }
@@ -108,37 +175,43 @@ function getMockTables(walletKey?: PublicKey | null): Table[] {
     {
       tableId: BigInt(999),
       players: [me],
-      buyInAmount: BigInt(0.1 * GAME_UNIT),
-      pot: BigInt(0.1 * GAME_UNIT),
+      buyInAmount: BigInt(0.1 * CREDIT_UNIT),
+      pot: BigInt(0.1 * CREDIT_UNIT),
       currentTurnIndex: 0,
       state: TableState.Active,
       maxPlayers: 1,
       bump: 0,
       turnCount: 0,
+      balances: [BigInt(0)],
+      settled: [false],
       createdAt: now - 120, // 2 min ago
     },
     {
       tableId: BigInt(1001),
       players: [MOCK_PK_1, MOCK_PK_2],
-      buyInAmount: BigInt(0.1 * GAME_UNIT),
-      pot: BigInt(0.2 * GAME_UNIT),
+      buyInAmount: BigInt(0.1 * CREDIT_UNIT),
+      pot: BigInt(0.2 * CREDIT_UNIT),
       currentTurnIndex: 0,
       state: TableState.WaitingForPlayers,
       maxPlayers: 4,
       bump: 0,
       turnCount: 0,
+      balances: [BigInt(0), BigInt(0)],
+      settled: [false, false],
       createdAt: now - 3600, // 1 hour ago
     },
     {
       tableId: BigInt(1002),
       players: [MOCK_PK_1, MOCK_PK_2, MOCK_PK_1],
-      buyInAmount: BigInt(0.5 * GAME_UNIT),
-      pot: BigInt(1.8 * GAME_UNIT),
+      buyInAmount: BigInt(0.5 * CREDIT_UNIT),
+      pot: BigInt(1.8 * CREDIT_UNIT),
       currentTurnIndex: 1,
       state: TableState.Active,
       maxPlayers: 6,
       bump: 0,
       turnCount: 0,
+      balances: [BigInt(0), BigInt(0), BigInt(0)],
+      settled: [false, false, false],
       createdAt: now - 7200, // 2 hours ago
     },
   ];
@@ -211,7 +284,7 @@ export function useInBetweenLobby() {
     fetchTables();
   }, [fetchTables]);
 
-  // Create table
+  // Create table (on-chain + debit credits via API)
   const createTable = useCallback(
     async (buyInSol: number, maxPlayers: number) => {
       if (!publicKey || !connected) {
@@ -219,9 +292,9 @@ export function useInBetweenLobby() {
         return null;
       }
 
-      const buyInLamports = BigInt(Math.floor(buyInSol * GAME_UNIT));
+      const buyInLamports = BigInt(Math.floor(buyInSol * CREDIT_UNIT));
       if (buyInLamports < BigInt(IN_BETWEEN_MIN_BUY_IN)) {
-        showTxError(new Error(`Minimum buy-in is ${IN_BETWEEN_MIN_BUY_IN / GAME_UNIT} $GAME`));
+        showTxError(new Error(`Minimum buy-in is ${IN_BETWEEN_MIN_BUY_IN / CREDIT_UNIT} credits`));
         return null;
       }
 
@@ -248,20 +321,12 @@ export function useInBetweenLobby() {
 
         const tableId = randomTableId();
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const payerGameAta = getAssociatedTokenAddressSync(
-          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
-        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
           keys: [
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
-            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
-            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
-            { pubkey: payerGameAta, isSigner: false, isWritable: true },
-            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
           ],
           data: Buffer.concat([
@@ -276,6 +341,14 @@ export function useInBetweenLobby() {
         const sig = await sendTransaction(tx, connection);
         await connection.confirmTransaction(sig, "confirmed");
         showTxSuccess(sig, "Table created!");
+
+        // Debit buy-in credits from Supabase (fire-and-forget)
+        debitCreditsForCreateTable(
+          publicKey.toBase58(),
+          tableId.toString(),
+          buyInLamports.toString()
+        );
+
         await fetchTables();
         return tableId;
       } catch (err) {
@@ -288,7 +361,7 @@ export function useInBetweenLobby() {
     [publicKey, connected, connection, sendTransaction, isProgramDeployed, fetchTables]
   );
 
-  // Join table
+  // Join table (on-chain + debit credits via API)
   const joinTable = useCallback(
     async (tableId: bigint) => {
       if (!publicKey || !connected) {
@@ -310,6 +383,8 @@ export function useInBetweenLobby() {
                     ...t,
                     players: [...t.players, publicKey],
                     pot: t.pot + t.buyInAmount,
+                    balances: [...t.balances, BigInt(0)],
+                    settled: [...t.settled, false],
                   }
                 : t
             ),
@@ -319,20 +394,12 @@ export function useInBetweenLobby() {
         }
 
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const payerGameAta = getAssociatedTokenAddressSync(
-          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
-        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
           keys: [
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
-            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
-            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
-            { pubkey: payerGameAta, isSigner: false, isWritable: true },
-            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
           ],
           data: Buffer.concat([
             getDiscriminator("join_table"),
@@ -344,6 +411,10 @@ export function useInBetweenLobby() {
         const sig = await sendTransaction(tx, connection);
         await connection.confirmTransaction(sig, "confirmed");
         showTxSuccess(sig, "Joined table!");
+
+        // Debit buy-in credits from Supabase (fire-and-forget)
+        debitCreditsForJoinTable(publicKey.toBase58(), tableId.toString());
+
         await fetchTables();
         return true;
       } catch (err) {
@@ -374,10 +445,15 @@ export interface ActiveTableState {
   isMyTurn: boolean;
   /** Signature of the last bet/skip tx by this user (for showing on resolved screen) */
   lastBetSignature: string | null;
+  /** Whether the table is currently delegated to ER */
+  isDelegated: boolean;
+  /** True while delegation/undelegation/settlement is in progress */
+  settling: boolean;
 }
 
 export function useInBetweenTable(tableId: bigint | null) {
   const { connection } = useConnection();
+  const erConnection = useErConnection();
   const { publicKey, sendTransaction, connected } = useWallet();
 
   const [state, setState] = useState<ActiveTableState>({
@@ -389,6 +465,8 @@ export function useInBetweenTable(tableId: bigint | null) {
     dealing: false,
     isMyTurn: false,
     lastBetSignature: null,
+    isDelegated: false,
+    settling: false,
   });
 
   /** Synchronous guard so double-clicks on Place Bet / Skip / Deal Next are ignored before re-render */
@@ -399,6 +477,17 @@ export function useInBetweenTable(tableId: bigint | null) {
 
   const isProgramDeployed = !IN_BETWEEN_PROGRAM_ID.equals(PublicKey.default);
 
+  // Check if a PDA is delegated by checking if the delegation record exists
+  const checkDelegated = useCallback(async (tablePda: PublicKey): Promise<boolean> => {
+    try {
+      const [delegationRecord] = deriveDelegationRecordPda(tablePda);
+      const acct = await connection.getAccountInfo(delegationRecord);
+      return acct !== null && acct.data.length > 0;
+    } catch {
+      return false;
+    }
+  }, [connection]);
+
   // Fetch table + turn state (pure data fetch, no subscriptions)
   const fetchState = useCallback(async () => {
     if (!tableId) return;
@@ -408,13 +497,15 @@ export function useInBetweenTable(tableId: bigint | null) {
       const mockTable: Table = {
         tableId,
         players: [me],
-        buyInAmount: BigInt(0.1 * GAME_UNIT),
-        pot: BigInt(0.1 * GAME_UNIT),
+        buyInAmount: BigInt(0.1 * CREDIT_UNIT),
+        pot: BigInt(0.1 * CREDIT_UNIT),
         currentTurnIndex: 0,
         state: TableState.Active,
         maxPlayers: 1,
         bump: 0,
         turnCount: 0,
+        balances: [BigInt(0)],
+        settled: [false],
         createdAt: Math.floor(Date.now() / 1000),
       };
 
@@ -445,13 +536,20 @@ export function useInBetweenTable(tableId: bigint | null) {
         dealing: false,
         isMyTurn,
         lastBetSignature: null,
+        isDelegated: false,
+        settling: false,
       });
       return;
     }
 
     try {
       const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
-      const tableAccount = await connection.getAccountInfo(tablePda);
+
+      // Check if delegated — if so, read from ER connection
+      const delegated = await checkDelegated(tablePda);
+      const conn = delegated ? erConnection : connection;
+
+      const tableAccount = await conn.getAccountInfo(tablePda);
       if (!tableAccount) {
         setState((s) => ({ ...s, loading: false }));
         return;
@@ -461,7 +559,7 @@ export function useInBetweenTable(tableId: bigint | null) {
 
       // Single Turn PDA per table (no turn index in seeds)
       const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
-      const turnAccount = await connection.getAccountInfo(turnPda);
+      const turnAccount = await conn.getAccountInfo(turnPda);
       const currentTurn = turnAccount
         ? parseTurn(turnAccount.data as Buffer)
         : null;
@@ -481,6 +579,7 @@ export function useInBetweenTable(tableId: bigint | null) {
         cardTwo: currentTurn?.cardTwo,
         cardThree: currentTurn?.cardThree,
         isMyTurn,
+        isDelegated: delegated,
       });
 
       setState((s) => {
@@ -539,6 +638,7 @@ export function useInBetweenTable(tableId: bigint | null) {
           turnLog: newTurnLog,
           loading: false,
           isMyTurn,
+          isDelegated: delegated,
           // Only keep our bet signature when the resolved turn is ours
           lastBetSignature:
             currentTurn?.state === TurnState.Resolved &&
@@ -552,7 +652,7 @@ export function useInBetweenTable(tableId: bigint | null) {
       console.error("Failed to fetch table state:", err);
       setState((s) => ({ ...s, loading: false }));
     }
-  }, [tableId, connection, publicKey, isProgramDeployed]);
+  }, [tableId, connection, erConnection, publicKey, isProgramDeployed, checkDelegated]);
 
   // Initial fetch + polling interval for on-chain state changes (VRF callbacks)
   useEffect(() => {
@@ -565,7 +665,7 @@ export function useInBetweenTable(tableId: bigint | null) {
     }
   }, [fetchState, isProgramDeployed, tableId]);
 
-  // Place bet
+  // Place bet — sends to ER connection when delegated
   const placeBet = useCallback(
     async (betLamports: bigint, direction?: "up" | "down") => {
       if (!publicKey || !connected || !tableId) {
@@ -698,14 +798,10 @@ export function useInBetweenTable(tableId: bigint | null) {
           return;
         }
 
-        // === On-chain: place_bet with 2x pre-deposit + VRF request ===
+        // === On-chain: place_bet via VRF ===
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [programIdentity] = deriveProgramIdentityPda(IN_BETWEEN_PROGRAM_ID);
-        const payerGameAta = getAssociatedTokenAddressSync(
-          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
-        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
@@ -713,10 +809,6 @@ export function useInBetweenTable(tableId: bigint | null) {
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
             { pubkey: turnPda, isSigner: false, isWritable: true },
-            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
-            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
-            { pubkey: payerGameAta, isSigner: false, isWritable: true },
-            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: DEFAULT_QUEUE, isSigner: false, isWritable: true },
             { pubkey: programIdentity, isSigner: false, isWritable: false },
             { pubkey: VRF_PROGRAM_ID, isSigner: false, isWritable: false },
@@ -730,9 +822,11 @@ export function useInBetweenTable(tableId: bigint | null) {
           ]),
         });
 
+        // Send to ER when delegated, base layer otherwise
+        const targetConn = state.isDelegated ? erConnection : connection;
         const tx = new Transaction().add(ix);
-        const sig = await sendTransaction(tx, connection);
-        await connection.confirmTransaction(sig, "confirmed");
+        const sig = await sendTransaction(tx, targetConn);
+        await targetConn.confirmTransaction(sig, "confirmed");
         setState((s) => ({ ...s, lastBetSignature: sig, betting: false }));
         showTxSuccess(sig, "Bet placed! Waiting for VRF...");
 
@@ -750,11 +844,13 @@ export function useInBetweenTable(tableId: bigint | null) {
       publicKey,
       connected,
       connection,
+      erConnection,
       sendTransaction,
       tableId,
       state.table,
       state.currentTurn,
       state.isMyTurn,
+      state.isDelegated,
       isProgramDeployed,
       fetchState,
     ]
@@ -797,9 +893,11 @@ export function useInBetweenTable(tableId: bigint | null) {
           ]),
         });
 
+        // Send to ER when delegated
+        const targetConn = state.isDelegated ? erConnection : connection;
         const tx = new Transaction().add(ix);
-        const sig = await sendTransaction(tx, connection);
-        await connection.confirmTransaction(sig, "confirmed");
+        const sig = await sendTransaction(tx, targetConn);
+        await targetConn.confirmTransaction(sig, "confirmed");
         showTxSuccess(sig, "Dealing next hand...");
         await fetchState();
       } catch (err) {
@@ -809,10 +907,10 @@ export function useInBetweenTable(tableId: bigint | null) {
         setState((s) => ({ ...s, dealing: false }));
       }
     },
-    [publicKey, connected, connection, sendTransaction, tableId, isProgramDeployed, fetchState]
+    [publicKey, connected, connection, erConnection, sendTransaction, tableId, state.isDelegated, isProgramDeployed, fetchState]
   );
 
-  // Skip turn
+  // Skip turn — sends to ER when delegated
   const skipTurn = useCallback(
     async () => {
       if (!publicKey || !connected || !tableId) {
@@ -871,7 +969,7 @@ export function useInBetweenTable(tableId: bigint | null) {
             };
           });
 
-          showTxSuccess(mockSig, "Turn skipped — 0.01 $GAME penalty.");
+          showTxSuccess(mockSig, "Turn skipped -- 0.01 credit penalty.");
 
           setTimeout(() => {
             setState((s) => {
@@ -901,14 +999,10 @@ export function useInBetweenTable(tableId: bigint | null) {
           return;
         }
 
-        // === On-chain: skip_turn (reuses same Turn PDA) ===
+        // === On-chain: skip_turn via VRF ===
         const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
-        const [escrowVaultPda] = deriveEscrowVaultPda(tableId, IN_BETWEEN_PROGRAM_ID);
         const [programIdentity] = deriveProgramIdentityPda(IN_BETWEEN_PROGRAM_ID);
-        const payerGameAta = getAssociatedTokenAddressSync(
-          GAME_MINT, publicKey, false, TOKEN_2022_PROGRAM_ID
-        );
 
         const ix = new TransactionInstruction({
           programId: IN_BETWEEN_PROGRAM_ID,
@@ -916,10 +1010,6 @@ export function useInBetweenTable(tableId: bigint | null) {
             { pubkey: publicKey, isSigner: true, isWritable: true },
             { pubkey: tablePda, isSigner: false, isWritable: true },
             { pubkey: turnPda, isSigner: false, isWritable: true },
-            { pubkey: GAME_MINT, isSigner: false, isWritable: false },
-            { pubkey: escrowVaultPda, isSigner: false, isWritable: true },
-            { pubkey: payerGameAta, isSigner: false, isWritable: true },
-            { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
             { pubkey: DEFAULT_QUEUE, isSigner: false, isWritable: true },
             { pubkey: programIdentity, isSigner: false, isWritable: false },
             { pubkey: VRF_PROGRAM_ID, isSigner: false, isWritable: false },
@@ -932,11 +1022,13 @@ export function useInBetweenTable(tableId: bigint | null) {
           ]),
         });
 
+        // Send to ER when delegated
+        const targetConn = state.isDelegated ? erConnection : connection;
         const tx = new Transaction().add(ix);
-        const sig = await sendTransaction(tx, connection);
-        await connection.confirmTransaction(sig, "confirmed");
+        const sig = await sendTransaction(tx, targetConn);
+        await targetConn.confirmTransaction(sig, "confirmed");
         setState((s) => ({ ...s, lastBetSignature: sig }));
-        showTxSuccess(sig, "Turn skipped — 0.01 $GAME penalty.");
+        showTxSuccess(sig, "Turn skipped -- 0.01 credit penalty.");
         await fetchState();
       } catch (err) {
         showTxError(err);
@@ -949,17 +1041,19 @@ export function useInBetweenTable(tableId: bigint | null) {
       publicKey,
       connected,
       connection,
+      erConnection,
       sendTransaction,
       tableId,
       state.table,
       state.currentTurn,
       state.isMyTurn,
+      state.isDelegated,
       isProgramDeployed,
       fetchState,
     ]
   );
 
-  // Start game
+  // Start game + delegate to ER
   const startGame = useCallback(async () => {
     if (!publicKey || !connected || !tableId) return;
 
@@ -975,12 +1069,12 @@ export function useInBetweenTable(tableId: bigint | null) {
         return;
       }
 
-      // === On-chain: start_game ===
+      // === Step 1: start_game on base layer ===
       const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
       const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
       const [programIdentity] = deriveProgramIdentityPda(IN_BETWEEN_PROGRAM_ID);
 
-      const ix = new TransactionInstruction({
+      const startIx = new TransactionInstruction({
         programId: IN_BETWEEN_PROGRAM_ID,
         keys: [
           { pubkey: publicKey, isSigner: true, isWritable: true },
@@ -998,18 +1092,137 @@ export function useInBetweenTable(tableId: bigint | null) {
         ]),
       });
 
-      const tx = new Transaction().add(ix);
-      const sig = await sendTransaction(tx, connection);
-      await connection.confirmTransaction(sig, "confirmed");
-      showTxSuccess(sig, "Game started! Waiting for cards...");
+      const startTx = new Transaction().add(startIx);
+      const startSig = await sendTransaction(startTx, connection);
+      await connection.confirmTransaction(startSig, "confirmed");
+      showTxSuccess(startSig, "Game started! Delegating to ER...");
 
-      // Immediately fetch to show WaitingForCards state; the 2s interval
-      // will pick up the VRF callback (CardsDealt) automatically.
+      // === Step 2: delegate_table on base layer ===
+      const erValidator = getErValidator();
+
+      // Derive delegation PDAs for both table and turn
+      const [bufferTable] = deriveDelegateBufferPda(tablePda, IN_BETWEEN_PROGRAM_ID);
+      const [delegationRecordTable] = deriveDelegationRecordPda(tablePda);
+      const [delegationMetadataTable] = deriveDelegationMetadataPda(tablePda);
+
+      const [bufferTurn] = deriveDelegateBufferPda(turnPda, IN_BETWEEN_PROGRAM_ID);
+      const [delegationRecordTurn] = deriveDelegationRecordPda(turnPda);
+      const [delegationMetadataTurn] = deriveDelegationMetadataPda(turnPda);
+
+      // Account order must match the generated IDL (macro injects buffer/record/metadata
+      // BEFORE each del field):
+      //   payer, buffer_table, delegation_record_table, delegation_metadata_table, table,
+      //   buffer_turn, delegation_record_turn, delegation_metadata_turn, turn,
+      //   owner_program, delegation_program, system_program
+      const delegateIx = new TransactionInstruction({
+        programId: IN_BETWEEN_PROGRAM_ID,
+        keys: [
+          { pubkey: publicKey, isSigner: true, isWritable: true },
+          // Auto-injected by #[delegate] macro for table:
+          { pubkey: bufferTable, isSigner: false, isWritable: true },
+          { pubkey: delegationRecordTable, isSigner: false, isWritable: true },
+          { pubkey: delegationMetadataTable, isSigner: false, isWritable: true },
+          // table (del)
+          { pubkey: tablePda, isSigner: false, isWritable: true },
+          // Auto-injected by #[delegate] macro for turn:
+          { pubkey: bufferTurn, isSigner: false, isWritable: true },
+          { pubkey: delegationRecordTurn, isSigner: false, isWritable: true },
+          { pubkey: delegationMetadataTurn, isSigner: false, isWritable: true },
+          // turn (del)
+          { pubkey: turnPda, isSigner: false, isWritable: true },
+          // Shared delegation accounts:
+          { pubkey: IN_BETWEEN_PROGRAM_ID, isSigner: false, isWritable: false }, // owner_program
+          { pubkey: DELEGATION_PROGRAM_ID, isSigner: false, isWritable: false }, // delegation_program
+          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        ],
+        data: Buffer.concat([
+          getDiscriminator("delegate_table"),
+          encodeBigUint64LE(tableId),
+        ]),
+      });
+
+      // Pass ER validator pubkey as remaining_accounts
+      delegateIx.keys.push({
+        pubkey: erValidator.pubkey,
+        isSigner: false,
+        isWritable: false,
+      });
+
+      const delegateTx = new Transaction().add(delegateIx);
+      const delegateSig = await sendTransaction(delegateTx, connection);
+      await connection.confirmTransaction(delegateSig, "confirmed");
+      showTxSuccess(delegateSig, "Table delegated to ER!");
+
+      setState((s) => ({ ...s, isDelegated: true }));
       await fetchState();
     } catch (err) {
       showTxError(err);
     }
   }, [publicKey, connected, connection, sendTransaction, tableId, isProgramDeployed, fetchState]);
+
+  // Undelegate + settle credits via API after game finishes
+  const undelegateAndSettle = useCallback(async () => {
+    if (!publicKey || !connected || !tableId || !state.table) return;
+    if (!state.isDelegated && state.table.state !== TableState.Finished) return;
+
+    setState((s) => ({ ...s, settling: true }));
+
+    try {
+      if (!isProgramDeployed) {
+        await new Promise((r) => setTimeout(r, 1000));
+        setState((s) => ({ ...s, settling: false }));
+        showTxSuccess("mock-settle-" + Date.now(), "All players settled!");
+        return;
+      }
+
+      const [tablePda] = deriveTablePda(tableId, IN_BETWEEN_PROGRAM_ID);
+      const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
+
+      // === Step 1: Undelegate (if still delegated) ===
+      if (state.isDelegated) {
+        // undelegate_table is sent to ER — the #[commit] macro injects magic_program and magic_context
+        // Addresses from the generated IDL (magicblock-magic-program-api constants)
+        const MAGIC_PROGRAM_ADDRESS = new PublicKey("Magic11111111111111111111111111111111111111");
+        const MAGIC_CONTEXT_ADDRESS = new PublicKey("MagicContext1111111111111111111111111111111");
+
+        // Account order matches IDL: payer, table, turn, magic_program, magic_context
+        const undelegateIx = new TransactionInstruction({
+          programId: IN_BETWEEN_PROGRAM_ID,
+          keys: [
+            { pubkey: publicKey, isSigner: true, isWritable: true },
+            { pubkey: tablePda, isSigner: false, isWritable: true },
+            { pubkey: turnPda, isSigner: false, isWritable: true },
+            { pubkey: MAGIC_PROGRAM_ADDRESS, isSigner: false, isWritable: false }, // magic_program
+            { pubkey: MAGIC_CONTEXT_ADDRESS, isSigner: false, isWritable: true }, // magic_context
+          ],
+          data: Buffer.concat([
+            getDiscriminator("undelegate_table"),
+            encodeBigUint64LE(tableId),
+          ]),
+        });
+
+        const undelegateTx = new Transaction().add(undelegateIx);
+        const undelegateSig = await sendTransaction(undelegateTx, erConnection);
+        await erConnection.confirmTransaction(undelegateSig, "confirmed");
+        showTxSuccess(undelegateSig, "Table undelegated from ER!");
+
+        // Wait for undelegation to propagate to base layer
+        await new Promise((r) => setTimeout(r, 3000));
+        setState((s) => ({ ...s, isDelegated: false }));
+      }
+
+      // === Step 2: Settle credits via API (replaces on-chain settle_table) ===
+      // The API reads on-chain balances and credits/debits each player accordingly
+      await settleCredits(publicKey.toBase58(), tableId.toString());
+
+      showTxSuccess("settle-complete", "All players settled!");
+      await fetchState();
+    } catch (err) {
+      showTxError(err);
+    } finally {
+      setState((s) => ({ ...s, settling: false }));
+    }
+  }, [publicKey, connected, connection, erConnection, sendTransaction, tableId, state.table, state.isDelegated, isProgramDeployed, fetchState]);
 
   return {
     ...state,
@@ -1017,6 +1230,7 @@ export function useInBetweenTable(tableId: bigint | null) {
     skipTurn,
     startGame,
     dealNext,
+    undelegateAndSettle,
     refetch: fetchState,
   };
 }

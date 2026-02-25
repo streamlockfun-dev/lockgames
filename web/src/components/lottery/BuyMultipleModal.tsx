@@ -7,7 +7,7 @@ import {
   LOTTERY_MAX_NUMBER,
   LOTTERY_TICKET_PRICE,
 } from "@/constants";
-import { formatGameTokens } from "@/lib/solana";
+import { formatCredits } from "@/lib/solana";
 
 const MAX_TICKETS = 50;
 
@@ -361,7 +361,7 @@ export function BuyMultipleModal({
           <span className="text-xs text-text-muted sm:text-sm">
             {tickets.length} ticket{tickets.length !== 1 ? "s" : ""}
             {tickets.length > 0 && (
-              <> &middot; {formatGameTokens(totalCost)} $GAME total</>
+              <> &middot; {formatCredits(totalCost)} credits total</>
             )}
           </span>
           <button

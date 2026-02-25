@@ -1,5 +1,5 @@
 import { Connection } from "@solana/web3.js";
-import { RPC_ENDPOINT, getErValidator, GAME_TOKEN_DECIMALS } from "@/constants";
+import { RPC_ENDPOINT, getErValidator, LOCK_TOKEN_DECIMALS, GAME_TOKEN_DECIMALS } from "@/constants";
 
 // Base layer connection (Solana mainnet/devnet)
 let _baseConnection: Connection | null = null;
@@ -23,16 +23,24 @@ export function getErConnection(): Connection {
   return _erConnection;
 }
 
-// Format $GAME base units to human-readable amount
-export function formatGameTokens(baseUnits: number | bigint, decimals = 2): string {
-  const divisor = 10 ** GAME_TOKEN_DECIMALS;
+// Format credit base units to human-readable amount
+export function formatCredits(baseUnits: number | bigint, decimals = 2): string {
+  const divisor = 10 ** LOCK_TOKEN_DECIMALS;
   const value = Number(baseUnits) / divisor;
   return value.toFixed(decimals);
 }
 
-// Format $GAME amount for display with symbol
+/** @deprecated Use formatCredits instead */
+export const formatGameTokens = formatCredits;
+
+// Format credits for display with label
+export function formatCreditsDisplay(baseUnits: number | bigint, decimals = 2): string {
+  return `${formatCredits(baseUnits, decimals)} credits`;
+}
+
+/** @deprecated Use formatCreditsDisplay instead */
 export function formatGameDisplay(baseUnits: number | bigint, decimals = 2): string {
-  return `${formatGameTokens(baseUnits, decimals)} $GAME`;
+  return formatCreditsDisplay(baseUnits, decimals);
 }
 
 // Truncate a public key for display: "Ab12...Yz89"

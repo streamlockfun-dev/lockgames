@@ -10,7 +10,7 @@ export const RPC_ENDPOINT =
 // Program IDs (update after redeploying)
 export const IN_BETWEEN_PROGRAM_ID = new PublicKey(
   process.env.NEXT_PUBLIC_IN_BETWEEN_PROGRAM_ID ||
-    "6QMUAQtYqv7VXdtv3nevyvFKfSYrcC46hczskr532Vq2"
+    "BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31"
 );
 
 export const LOTTERY_PROGRAM_ID = new PublicKey(
@@ -23,11 +23,15 @@ export const STAKING_PROGRAM_ID = new PublicKey(
     "ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH"
 );
 
-// $GAME token mint (created by the staking program, Token-2022)
-export const GAME_MINT = new PublicKey(
-  process.env.NEXT_PUBLIC_GAME_MINT ||
+// $LOCK token mint (created by the staking program, Token-2022)
+// Derived from staking program PDA: seeds = ["lock_mint"]
+export const LOCK_MINT = new PublicKey(
+  process.env.NEXT_PUBLIC_LOCK_MINT ||
     "11111111111111111111111111111111"
 );
+
+/** @deprecated Use LOCK_MINT instead */
+export const GAME_MINT = LOCK_MINT;
 
 // Token-2022 program
 export const TOKEN_2022_PROGRAM_ID = new PublicKey(
@@ -98,18 +102,21 @@ export function getErValidator() {
   return validators[ER_REGION];
 }
 
-// Lottery constants (in $GAME base units, assumes 9 decimals like SOL)
-export const LOTTERY_TICKET_PRICE = 10_000_000; // 0.01 $GAME
+// Lottery constants (in credits — 1 credit = 1 base unit of $LOCK = 10^-9)
+export const LOTTERY_TICKET_PRICE = 10_000_000; // 0.01 credits
 export const LOTTERY_NUMBERS_COUNT = 6;
 export const LOTTERY_MAX_NUMBER = 49;
 export const LOTTERY_DRAW_INTERVAL_SECONDS = 5 * 60; // 5 minutes
 export const LOTTERY_CLAIM_WINDOW_SECONDS = 72 * 60 * 60; // 72 hours
 
-// In-Between constants (in $GAME base units)
+// In-Between constants (in credits)
 export const IN_BETWEEN_MAX_PLAYERS = 8;
-export const IN_BETWEEN_MIN_BUY_IN = 100_000_000; // 0.1 $GAME
+export const IN_BETWEEN_MIN_BUY_IN = 100_000_000; // 0.1 credits
 export const IN_BETWEEN_TURN_TIMEOUT_SECONDS = 60;
-export const IN_BETWEEN_SKIP_FEE = 10_000_000; // 0.01 $GAME
+export const IN_BETWEEN_SKIP_FEE = 10_000_000; // 0.01 credits
 
-// Display decimals for $GAME (matches token mint decimals)
-export const GAME_TOKEN_DECIMALS = 9;
+// Display decimals for $LOCK token (9 decimals like SOL)
+export const LOCK_TOKEN_DECIMALS = 9;
+
+/** @deprecated Use LOCK_TOKEN_DECIMALS */
+export const GAME_TOKEN_DECIMALS = LOCK_TOKEN_DECIMALS;

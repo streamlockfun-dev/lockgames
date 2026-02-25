@@ -117,8 +117,8 @@ export function BetSlider({
                 ref={inputRef}
                 type="number"
                 step="0.01"
-                min={MIN_BET_SOL}
-                max={maxSol}
+                min={MIN_BET_DISPLAY}
+                max={maxDisplay}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={handleInputKeyDown}
