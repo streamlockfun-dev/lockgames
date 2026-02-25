@@ -486,6 +486,8 @@ export interface ActiveTableState {
     cardTwo: number;
     direction: "up" | "down";
   } | null;
+  /** Signature of the settle/cashout tx (displayed after successful cashout) */
+  settleSignature: string | null;
 }
 
 export function useInBetweenTable(tableId: bigint | null) {
@@ -506,6 +508,7 @@ export function useInBetweenTable(tableId: bigint | null) {
     settling: false,
     needsDelegation: false,
     pendingPairDirection: null,
+    settleSignature: null,
   });
 
   /** Synchronous guard so double-clicks on Place Bet / Skip / Deal Next are ignored before re-render */
@@ -593,6 +596,7 @@ export function useInBetweenTable(tableId: bigint | null) {
         settling: false,
         needsDelegation: false,
         pendingPairDirection: null,
+        settleSignature: null,
       });
       return;
     }
@@ -949,7 +953,7 @@ export function useInBetweenTable(tableId: bigint | null) {
           : await sendTransaction(tx, connection);
         if (!state.isDelegated) await connection.confirmTransaction(sig, "confirmed");
         setState((s) => ({ ...s, lastBetSignature: sig, betting: false }));
-        showTxSuccess(sig, "Bet placed! Waiting for VRF...");
+        showTxSuccess(sig, "Bet placed! Waiting for VRF...", state.isDelegated);
 
         // Immediately fetch to show BetPlaced state; the 2s interval
         // will pick up the VRF callback (Resolved) automatically.
@@ -1026,7 +1030,7 @@ export function useInBetweenTable(tableId: bigint | null) {
           ? await signAndSendRaw(tx, erConnection)
           : await sendTransaction(tx, connection);
         if (!state.isDelegated) await connection.confirmTransaction(sig, "confirmed");
-        showTxSuccess(sig, "Dealing next hand...");
+        showTxSuccess(sig, "Dealing next hand...", state.isDelegated);
         await fetchState();
       } catch (err) {
         showTxError(err);
@@ -1162,7 +1166,7 @@ export function useInBetweenTable(tableId: bigint | null) {
           : await sendTransaction(tx, connection);
         if (!state.isDelegated) await connection.confirmTransaction(sig, "confirmed");
         setState((s) => ({ ...s, lastBetSignature: sig }));
-        showTxSuccess(sig, "Turn skipped -- 0.1 credit penalty.");
+        showTxSuccess(sig, "Turn skipped -- 0.1 credit penalty.", state.isDelegated);
         await fetchState();
       } catch (err) {
         console.error("[skipTurn] error:", err);
@@ -1338,6 +1342,7 @@ export function useInBetweenTable(tableId: bigint | null) {
     const [turnPda] = deriveTurnPda(tableId, IN_BETWEEN_PROGRAM_ID);
 
     // === Step 1: Undelegate (if still delegated) ===
+    let undelegateSig: string | null = null;
     if (state.isDelegated) {
       const MAGIC_PROGRAM_ADDRESS = new PublicKey("Magic11111111111111111111111111111111111111");
       const MAGIC_CONTEXT_ADDRESS = new PublicKey("MagicContext1111111111111111111111111111111");
@@ -1358,7 +1363,7 @@ export function useInBetweenTable(tableId: bigint | null) {
       });
 
       const undelegateTx = new Transaction().add(undelegateIx);
-      const undelegateSig = await signAndSendRaw(undelegateTx, erConnection);
+      undelegateSig = await signAndSendRaw(undelegateTx, erConnection);
       console.log("[settle] undelegate_table tx (UNDELEGATION):", undelegateSig);
       showTxSuccess(undelegateSig, "undelegate_table — UNDELEGATION TX");
 
@@ -1369,8 +1374,10 @@ export function useInBetweenTable(tableId: bigint | null) {
     // === Step 2: Settle ALL players via API (idempotent, reads on-chain balances) ===
     await settleCredits(publicKey.toBase58(), tableId.toString());
 
+    const settleSig = undelegateSig ?? "settled-via-api";
     console.log("[settle] Credits settled for all players via API");
     showTxSuccess("settle-complete", "settle — Credits settled for all players");
+    setState((s) => ({ ...s, settleSignature: settleSig }));
     await fetchState();
   }, [publicKey, tableId, erConnection, signAndSendRaw, state.isDelegated, fetchState]);
 
@@ -1388,14 +1395,16 @@ export function useInBetweenTable(tableId: bigint | null) {
     try {
       if (!isProgramDeployed) {
         await new Promise((r) => setTimeout(r, 800));
+        const mockSig = "mock-end-" + Date.now();
         setState((s) => ({
           ...s,
           table: s.table
             ? { ...s.table, state: TableState.Finished, settled: s.table.settled.map(() => true) }
             : null,
           settling: false,
+          settleSignature: mockSig,
         }));
-        showTxSuccess("mock-end-" + Date.now(), "Game ended! Credits settled.");
+        showTxSuccess(mockSig, "Game ended! Credits settled.");
         return;
       }
 
@@ -1419,7 +1428,7 @@ export function useInBetweenTable(tableId: bigint | null) {
         : await sendTransaction(tx, connection);
       if (!state.isDelegated) await connection.confirmTransaction(sig, "confirmed");
       console.log("[endGame] finish_game tx:", sig);
-      showTxSuccess(sig, "finish_game — Game ended on-chain");
+      showTxSuccess(sig, "finish_game — Game ended on-chain", state.isDelegated);
 
       // === Step 2 + 3: Undelegate + settle all players ===
       await undelegateAndSettleAll();
@@ -1441,14 +1450,16 @@ export function useInBetweenTable(tableId: bigint | null) {
     try {
       if (!isProgramDeployed) {
         await new Promise((r) => setTimeout(r, 800));
+        const mockSig = "mock-cashout-" + Date.now();
         setState((s) => ({
           ...s,
           table: s.table
             ? { ...s.table, settled: s.table.settled.map(() => true) }
             : null,
           settling: false,
+          settleSignature: mockSig,
         }));
-        showTxSuccess("mock-cashout-" + Date.now(), "Credits settled!");
+        showTxSuccess(mockSig, "Credits settled!");
         return;
       }
 

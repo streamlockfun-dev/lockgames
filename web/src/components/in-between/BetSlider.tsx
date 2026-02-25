@@ -11,6 +11,7 @@ const STEP_UNITS = 0.1 * CREDIT_UNIT; // slider granularity: 0.1 credits
 
 interface BetSliderProps {
   maxBet: bigint; // pot in credits base units
+  playerCredits: number | null; // player's Supabase credits (human-readable, e.g. 5.2)
   onPlaceBet: (amount: bigint, direction?: "up" | "down") => void;
   onSkip: () => void;
   disabled?: boolean;
@@ -21,6 +22,7 @@ interface BetSliderProps {
 
 export function BetSlider({
   maxBet,
+  playerCredits,
   onPlaceBet,
   onSkip,
   disabled = false,
@@ -28,7 +30,14 @@ export function BetSlider({
   isPair = false,
   initialBet,
 }: BetSliderProps) {
-  const maxNumber = Number(maxBet);
+  // Cap max bet: player must be able to cover 2x (post penalty), so max safe bet = credits / 2
+  const potNumber = Number(maxBet);
+  const maxAffordable =
+    playerCredits != null
+      ? Math.floor((playerCredits / 2) * 10) / 10 * CREDIT_UNIT // floor to 0.1 credit increments
+      : potNumber;
+  const maxNumber = Math.min(potNumber, maxAffordable);
+  const cantAffordPot = maxNumber < potNumber;
   const minBet = Math.min(MIN_BET_UNITS, maxNumber);
   const [value, setValue] = useState(() => {
     if (initialBet != null) {
@@ -210,12 +219,20 @@ export function BetSlider({
         </button>
         <button
           onClick={handleWholePot}
-          disabled={disabled || betting}
+          disabled={disabled || betting || cantAffordPot}
+          title={cantAffordPot ? "Not enough credits to cover 2x post penalty on whole pot" : undefined}
           className="rounded-lg border border-red-primary px-3 py-2.5 text-sm font-bold text-red-light transition-colors hover:bg-red-primary/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary sm:px-4"
         >
           Whole Pot!
         </button>
       </div>
+
+      {/* Insufficient credits warning */}
+      {cantAffordPot && (
+        <div className="rounded-lg border border-gold-primary/30 bg-gold-primary/10 px-3 py-2 text-xs text-gold-primary">
+          Max bet capped at {formatCredits(maxNumber)} credits — you need enough credits to cover the 2x post penalty.
+        </div>
+      )}
 
       {/* Fee breakdown — collapsible */}
       {(() => {

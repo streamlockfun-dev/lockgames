@@ -22,6 +22,7 @@ import { PublicKey } from "@solana/web3.js";
 import { hitsPost } from "@/lib/cardUtils";
 import { getSolscanTxUrl } from "@/lib/solana";
 import { CLUSTER } from "@/constants";
+import toast from "react-hot-toast";
 
 type SortOption = "latest" | "highest-pot" | "lowest-buyin" | "highest-buyin" | "most-players";
 
@@ -342,11 +343,35 @@ function InBetweenContent() {
                         </p>
                       )}
 
-                      {isSettled ? (
+                      {isSettled || game.settleSignature ? (
                         <>
-                          <p className="mb-4 text-sm text-green-win">
+                          <p className="mb-2 text-sm text-green-win">
                             Credits settled to all players.
                           </p>
+                          {game.settleSignature && game.settleSignature !== "settled-via-api" && (
+                            <div className="mb-4 flex items-center justify-center gap-1.5">
+                              <span className="text-xs text-text-muted">
+                                Tx:{" "}
+                                <span className="font-mono">
+                                  {game.settleSignature.slice(0, 8)}...{game.settleSignature.slice(-8)}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(game.settleSignature!);
+                                  toast.success("Copied!", { duration: 1500, id: "copy-settle" });
+                                }}
+                                className="inline-flex items-center text-xs text-gold-primary/80 hover:text-gold-light"
+                                title="Copy signature"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3">
+                                  <path d="M5.5 3.5A1.5 1.5 0 0 1 7 2h5.5A1.5 1.5 0 0 1 14 3.5V11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 11V3.5Z" />
+                                  <path d="M3 5a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 3 14h5.5A1.5 1.5 0 0 0 10 12.5V12H7a2.5 2.5 0 0 1-2.5-2.5V5H3Z" />
+                                </svg>
+                              </button>
+                            </div>
+                          )}
                           <button
                             onClick={handleBackToLobby}
                             className="rounded-lg border border-gold-primary px-6 py-2 text-sm font-bold text-gold-primary transition-colors hover:bg-gold-primary/10 focus-visible:ring-2 focus-visible:ring-gold-primary"
@@ -553,6 +578,7 @@ function InBetweenContent() {
                               </h3>
                               <BetSlider
                                 maxBet={game.table.pot}
+                                playerCredits={credits}
                                 onPlaceBet={handlePlaceBet}
                                 onSkip={game.skipTurn}
                                 disabled={!connected}
@@ -638,14 +664,39 @@ function InBetweenContent() {
                                         </p>
                                       )}
                                       {game.lastBetSignature && (
-                                        <a
-                                          href={getSolscanTxUrl(game.lastBetSignature, CLUSTER)}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="mt-2 inline-block text-xs text-gold-primary underline underline-offset-2 hover:text-gold-light"
-                                        >
-                                          View transaction
-                                        </a>
+                                        <div className="mt-2 flex items-center gap-1.5">
+                                          {game.isDelegated ? (
+                                            <span className="text-xs text-gold-primary/60">
+                                              ER tx:{" "}
+                                              <span className="font-mono">
+                                                {game.lastBetSignature.slice(0, 8)}...{game.lastBetSignature.slice(-8)}
+                                              </span>
+                                            </span>
+                                          ) : (
+                                            <a
+                                              href={getSolscanTxUrl(game.lastBetSignature, CLUSTER)}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="text-xs text-gold-primary underline underline-offset-2 hover:text-gold-light"
+                                            >
+                                              View transaction
+                                            </a>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              navigator.clipboard.writeText(game.lastBetSignature!);
+                                              toast.success("Copied!", { duration: 1500, id: "copy-sig" });
+                                            }}
+                                            className="inline-flex items-center text-xs text-gold-primary/80 hover:text-gold-light"
+                                            title="Copy signature"
+                                          >
+                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3">
+                                              <path d="M5.5 3.5A1.5 1.5 0 0 1 7 2h5.5A1.5 1.5 0 0 1 14 3.5V11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 11V3.5Z" />
+                                              <path d="M3 5a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 3 14h5.5A1.5 1.5 0 0 0 10 12.5V12H7a2.5 2.5 0 0 1-2.5-2.5V5H3Z" />
+                                            </svg>
+                                          </button>
+                                        </div>
                                       )}
                                     </>
                                   ) : (
