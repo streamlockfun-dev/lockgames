@@ -112,6 +112,14 @@ export const IN_BETWEEN_MIN_BUY_IN = 10_000_000_000; // 10 credits
 export const IN_BETWEEN_TURN_TIMEOUT_SECONDS = 60;
 export const IN_BETWEEN_SKIP_FEE = 100_000_000; // 0.1 credits
 
+// Baccarat constants (in credits)
+export const BACCARAT_PROGRAM_ID = new PublicKey(
+  process.env.NEXT_PUBLIC_BACCARAT_PROGRAM_ID ||
+    "AFmWzwWCUKECKbA8cc8U51RwetfLkZNhE5tPjJJGLsBG"
+);
+export const BACCARAT_MAX_PLAYERS = 7;
+export const BACCARAT_MIN_BUY_IN = 10_000_000_000; // 10 credits
+
 // Display decimals for $LOCK token (9 decimals like SOL)
 export const LOCK_TOKEN_DECIMALS = 9;
 

@@ -1,59 +1,187 @@
-# lockgames
+# Lock Games — On-Chain Casino Powered by MagicBlock
 
-## Deploying to Vercel
+**Three fully on-chain casino games on Solana, built with MagicBlock Ephemeral Rollups and Ephemeral VRF for real-time, verifiably fair gameplay.**
 
-The app is a Next.js app in the `web` folder. Deploy as follows.
+Live on Devnet | [GitHub](https://github.com/0xNike/lockgames)
 
-### 1. Connect the repo
+---
 
-1. Go to [vercel.com](https://vercel.com) and sign in.
-2. **Add New** → **Project** and import your Git repository.
-3. Set **Root Directory** to `web` (click **Edit** next to the root, then enter `web`).
-4. Leave **Framework Preset** as Next.js and **Build Command** as `next build` (defaults).
+## What is Lock Games?
 
-### 2. Environment variables
+Lock Games is a multiplayer on-chain casino with three games — **In-Between**, **Baccarat**, and **TOTO Lottery** — all deployed as Anchor programs on Solana devnet. Every card dealt, every lottery number drawn, and every bet resolved happens on-chain with provably fair randomness from MagicBlock's Ephemeral VRF.
 
-In the project’s **Settings → Environment Variables**, add (for **Production** and optionally Preview):
+The multiplayer card games (In-Between and Baccarat) run entirely on **MagicBlock Ephemeral Rollups** during active gameplay, giving players sub-second transaction speeds without leaving the Solana ecosystem. When a game ends, state is committed back to the base layer for permanent settlement.
 
-| Variable | Description |
-|----------|-------------|
-| `NEXT_PUBLIC_RPC_ENDPOINT` | Solana RPC URL (e.g. `https://api.devnet.solana.com` or Helius/QuickNode mainnet) |
-| `NEXT_PUBLIC_CLUSTER` | `devnet` or `mainnet-beta` |
-| `NEXT_PUBLIC_ER_REGION` | MagicBlock region: `us`, `eu`, or `asia` |
-| `NEXT_PUBLIC_IN_BETWEEN_PROGRAM_ID` | (Optional) In-Between program ID after deployment |
-| `NEXT_PUBLIC_LOTTERY_PROGRAM_ID` | (Optional) Lottery program ID after deployment |
-| `NEXT_PUBLIC_BACCARAT_PROGRAM_ID` | (Optional) Baccarat program ID after deployment |
-| `CRON_SECRET` | Secret for cron auth (used by cron-job.org); generate with `openssl rand -hex 32` |
-| `LOTTERY_CRON_PAYER_SECRET` | (For lottery cron) Keypair JSON array that pays for `trigger_draw`; must hold some SOL |
+Players stake **$LOCK** (a Token-2022 token) to earn credits, then use those credits across all three games. No SOL required to play — the faucet covers gas fees.
 
-Copy from `web/.env.example` and fill in real values.
+---
 
-### 3. Deploy
+## How We Use MagicBlock
 
-Click **Deploy**. Vercel will build from `web` and deploy.
+### Ephemeral Rollups (ER) — Real-Time Multiplayer
 
-### 4. Lottery draw cron (optional) — cron-job.org
+In-Between and Baccarat use ER delegation to move game state off the base layer for the duration of a session:
 
-The lottery draw keeper calls your API every 5 minutes so that when draw time has passed, the current draw is triggered and the next draw is initialized. Use [cron-job.org](https://cron-job.org/en/) (free, no Vercel Pro required):
+1. **Delegate** — The host delegates the Table + Round PDAs to an ER validator (US/EU/Asia regions). Both accounts are delegated atomically as a single unit of game state.
+2. **Play** — All gameplay transactions (bets, deals, decisions) execute on the ER with ~50ms latency. The frontend subscribes to the ER WebSocket for real-time state updates.
+3. **Undelegate** — When the game ends, state is committed back to the base layer. The settlement API reads final on-chain balances to credit/debit each player.
 
-1. Sign up at [cron-job.org](https://cron-job.org/en/).
-2. Create a new cron job:
-   - **Title:** e.g. `Lottery draw keeper`
-   - **URL:** `https://<your-vercel-domain>/api/cron/lottery-draw` (your Production URL + `/api/cron/lottery-draw`)
-   - **Request Method:** `POST`
-   - **Request Headers:** add one header:
-     - **Name:** `Authorization`  
-     - **Value:** `Bearer <your-CRON_SECRET>`
-   - **Schedule:** every 5 minutes (e.g. “Every 5 minutes” or custom `*/5 * * * *` if supported).
-3. Save and enable the job. Optionally use “Test run” to verify the request (you should get 200 with `"status":"triggered"` or `"status":"too_early"` / `"no_draw"`).
-
-Required on Vercel for the cron to succeed: `CRON_SECRET` and `LOTTERY_CRON_PAYER_SECRET` (keypair that pays for the Solana transaction). The route uses `CRON_SECRET` or `LOTTERY_DRAW_CRON_SECRET` for the `Authorization: Bearer` check.
-
-### 5. CLI deploy (alternative)
-
-```bash
-cd web
-npx vercel
+```
+delegate_table → [gameplay on ER] → finish_game → undelegate_table → settle on base layer
 ```
 
-When prompted, set the root to the current directory (or link an existing project). Add env vars in the Vercel dashboard or with `vercel env add`.
+Commit frequency is set to 30 seconds for periodic durability during gameplay.
+
+### Ephemeral VRF — Verifiable Randomness
+
+All three games use MagicBlock's `ephemeral_vrf_sdk` (v0.2.3) for tamper-proof randomness:
+
+| Game | VRF Usage |
+|------|-----------|
+| **In-Between** | Deal 2 opening cards, then resolve the 3rd card — each from a separate VRF call |
+| **Baccarat** | Initial deal (2 cards per player + 2 dealer), optional 3rd card per player, optional dealer 3rd card — up to 3+ VRF calls per round |
+| **Lottery** | Draw 7 unique numbers (6 main + 1 bonus) from 1–49 via Fisher-Yates partial shuffle using the 32-byte VRF output |
+
+**Dual queue architecture**: The frontend switches between the base-layer VRF queue (pre-delegation) and the ephemeral VRF queue (mid-game on ER), ensuring VRF works seamlessly in both contexts.
+
+**Security**: Every VRF callback validates `#[account(address = VRF_PROGRAM_IDENTITY)]` on the signer — no external actor can invoke callbacks with fabricated randomness.
+
+---
+
+## Games
+
+### In-Between
+A multiplayer card game for up to 8 players. Two cards are dealt face-up via VRF. Players bet whether the third card falls strictly *between* them. Features include:
+- **Pair mechanic** — When both cards are equal, predict if the 3rd card is higher or lower
+- **Post penalty** — If the 3rd card matches either opening card, pay 2x bet into the pot
+- **Shared pot** — Credits flow between players, creating real stakes
+
+### Baccarat
+Player-vs-house baccarat for up to 7 players with the full standard drawing tableau implemented in Rust on-chain. Multiple VRF calls per round handle the initial deal, optional player draws, and optional dealer draws. Naturals (8 or 9) auto-resolve.
+
+### TOTO Lottery
+Pick 6 numbers from 1–49. Draws happen every 5 minutes via an automated cron keeper. VRF generates 7 unique numbers using a Fisher-Yates partial shuffle. Seven prize tiers from jackpot (match all 6) down to match-2+bonus.
+
+---
+
+## $LOCK Token Economy
+
+$LOCK is a Token-2022 token (9 decimals) that bridges on-chain value to in-game credits:
+
+```
+Faucet → Mint $LOCK → Stake (1-72 hours) → Earn Credits → Play Games → Settle
+```
+
+**Staking multiplier**: Lock for longer, earn more credits. 1 hour = 1.0x, 72 hours = 1.5x (linear scaling). The staking program locks $LOCK in a PDA vault and records the credited amount on-chain. A server-side API verifies the on-chain `UserStake` PDA before granting credits — no trust assumptions.
+
+**Settlement**: After a game undelegates from ER, the settlement API reads the final `balances[]` array from the on-chain Table account and atomically adjusts each player's credit balance.
+
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    Next.js Frontend                      │
+│  Lobby · In-Between · Baccarat · Lottery · Staking      │
+├──────────┬────────────────────────────┬─────────────────┤
+│ Solana   │   MagicBlock ER Validator  │   Supabase      │
+│ Devnet   │   (gameplay transactions)  │   (credits DB)  │
+├──────────┴────────────────────────────┴─────────────────┤
+│              4 Anchor Programs (Rust)                    │
+│  in_between · baccarat · lottery · staking              │
+├─────────────────────────────────────────────────────────┤
+│          MagicBlock Ephemeral VRF + ER SDK              │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Stack**: Anchor 0.32 · Next.js 16 (App Router) · TypeScript · Tailwind CSS · Supabase · Framer Motion
+
+---
+
+## Deployed Programs (Devnet)
+
+| Program | Program ID |
+|---------|------------|
+| In-Between | `BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31` |
+| Lottery | `8a7tMWTAapXf9J79tRvYXnzDHgR6pUQc8cXiQ3gRsMUz` |
+| Baccarat | `AFmWzwWCUKECKbA8cc8U51RwetfLkZNhE5tPjJJGLsBG` |
+| Staking | `YZshQ49EcyisAsGJ5hWpqSW6q62LzvyybTrwcMN5WcC` |
+
+**$LOCK Mint**: `BptTqa3ZkwVFjDZV1xkcu5SFR1W9fRZfxiBgUz93fNa7` (Token-2022)
+
+---
+
+## Project Structure
+
+```
+programs/
+  in_between/    — Multiplayer card game (ER + VRF)
+  baccarat/      — Player-vs-house baccarat (ER + VRF)
+  lottery/       — TOTO-style lottery (VRF)
+  staking/       — $LOCK mint, stake, unstake
+
+web/
+  src/
+    app/
+      page.tsx                  — Game lobby
+      staking/                  — Staking UI
+      games/in-between/         — In-Between game
+      games/baccarat/           — Baccarat game
+      games/lottery/            — Lottery game
+      api/credits/              — Credit balance, stake, settle APIs
+      api/faucet/               — Gasless $LOCK faucet
+      api/cron/                 — Lottery draw keeper
+    hooks/                      — Game state machines (useInBetween, useBaccarat, etc.)
+    idl/                        — IDL JSON + Borsh parsers
+    constants/                  — Program IDs, ER endpoints, VRF queues
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Rust + Anchor CLI 0.32
+- Node.js 18+ / pnpm
+- Solana CLI (configured for devnet)
+
+### Build Programs
+```bash
+anchor build
+anchor deploy --provider.cluster devnet
+```
+
+### Run Frontend
+```bash
+cd web
+pnpm install
+cp .env.example .env.local   # fill in values
+pnpm dev
+```
+
+### Environment Variables
+| Variable | Description |
+|----------|-------------|
+| `NEXT_PUBLIC_RPC_ENDPOINT` | Solana RPC URL |
+| `NEXT_PUBLIC_CLUSTER` | `devnet` |
+| `NEXT_PUBLIC_ER_REGION` | MagicBlock region: `us`, `eu`, or `asia` |
+| `NEXT_PUBLIC_IN_BETWEEN_PROGRAM_ID` | In-Between program ID |
+| `NEXT_PUBLIC_LOTTERY_PROGRAM_ID` | Lottery program ID |
+| `NEXT_PUBLIC_BACCARAT_PROGRAM_ID` | Baccarat program ID |
+| `CRON_SECRET` | Auth secret for lottery cron |
+| `LOTTERY_CRON_PAYER_SECRET` | Keypair JSON for lottery draw transactions |
+
+---
+
+## How It All Fits Together
+
+1. **Onboard**: Connect wallet → hit the faucet for free $LOCK → stake to earn credits
+2. **Play**: Join a game table (In-Between / Baccarat) or buy lottery tickets with credits
+3. **Game runs on ER**: Host delegates table state to MagicBlock ER. All gameplay is sub-second on the ER validator. VRF provides verifiable randomness for every card and draw.
+4. **Settle**: Game ends → state undelegates back to Solana base layer → settlement API reads on-chain results → credits adjusted
+5. **Cash out**: Unstake $LOCK after the lock period expires
+
+---
+
+Built by [@0xHao_](https://x.com/0xHao_) · Powered by [MagicBlock](https://magicblock.gg)

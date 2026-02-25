@@ -177,6 +177,35 @@ export type Database = {
         };
         Relationships: [];
       };
+      baccarat_tables: {
+        Row: {
+          table_id: number;
+          host_wallet: string;
+          players: string[];
+          buy_in: number;
+          pot: number;
+          state: string;
+          created_at: string;
+        };
+        Insert: {
+          table_id: number;
+          host_wallet: string;
+          players?: string[];
+          buy_in: number;
+          pot?: number;
+          state?: string;
+          created_at?: string;
+        };
+        Update: {
+          table_id?: number;
+          host_wallet?: string;
+          players?: string[];
+          buy_in?: number;
+          pot?: number;
+          state?: string;
+        };
+        Relationships: [];
+      };
       lottery_draws: {
         Row: {
           id: number;
@@ -302,5 +331,6 @@ export type Stake = Database["public"]["Tables"]["stakes"]["Row"];
 export type CreditTransaction = Database["public"]["Tables"]["credit_transactions"]["Row"];
 export type InBetweenTable = Database["public"]["Tables"]["inbetween_tables"]["Row"];
 export type InBetweenTurn = Database["public"]["Tables"]["inbetween_turns"]["Row"];
+export type BaccaratTable = Database["public"]["Tables"]["baccarat_tables"]["Row"];
 export type LotteryDraw = Database["public"]["Tables"]["lottery_draws"]["Row"];
 export type LotteryTicket = Database["public"]["Tables"]["lottery_tickets"]["Row"];

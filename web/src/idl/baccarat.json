@@ -1,0 +1,2079 @@
+{
+  "address": "AFmWzwWCUKECKbA8cc8U51RwetfLkZNhE5tPjJJGLsBG",
+  "metadata": {
+    "name": "baccarat",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Baccarat card game on Solana with MagicBlock VRF + Ephemeral Rollups"
+  },
+  "instructions": [
+    {
+      "name": "callback_deal_cards",
+      "docs": [
+        "VRF callback — deals 2 cards to each player + 2 to dealer."
+      ],
+      "discriminator": [
+        188,
+        146,
+        161,
+        28,
+        109,
+        150,
+        18,
+        240
+      ],
+      "accounts": [
+        {
+          "name": "vrf_program_identity",
+          "signer": true,
+          "address": "9irBy75QS2BN81FUgXuHcjqceJJRuc9oDkAe8TKVvvAw"
+        },
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "randomness",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "callback_dealer_draw",
+      "docs": [
+        "VRF callback — gives dealer third card and resolves the round."
+      ],
+      "discriminator": [
+        17,
+        200,
+        204,
+        133,
+        28,
+        36,
+        160,
+        54
+      ],
+      "accounts": [
+        {
+          "name": "vrf_program_identity",
+          "signer": true,
+          "address": "9irBy75QS2BN81FUgXuHcjqceJJRuc9oDkAe8TKVvvAw"
+        },
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "randomness",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "callback_player_draw",
+      "docs": [
+        "VRF callback — gives a player their third card, then advances."
+      ],
+      "discriminator": [
+        156,
+        138,
+        12,
+        174,
+        195,
+        156,
+        146,
+        206
+      ],
+      "accounts": [
+        {
+          "name": "vrf_program_identity",
+          "signer": true,
+          "address": "9irBy75QS2BN81FUgXuHcjqceJJRuc9oDkAe8TKVvvAw"
+        },
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "randomness",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "close_table",
+      "docs": [
+        "Close the table + round PDAs (reclaim rent). Requires all players settled."
+      ],
+      "discriminator": [
+        149,
+        214,
+        44,
+        14,
+        190,
+        244,
+        132,
+        48
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "create_table",
+      "docs": [
+        "Host creates a new baccarat table and joins as the first player.",
+        "Buy-in credits are handled off-chain (Supabase)."
+      ],
+      "discriminator": [
+        214,
+        142,
+        131,
+        250,
+        242,
+        83,
+        135,
+        185
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "table_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "table_id",
+          "type": "u64"
+        },
+        {
+          "name": "buy_in_amount",
+          "type": "u64"
+        },
+        {
+          "name": "max_players",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "deal_cards",
+      "docs": [
+        "Host triggers card dealing after all players have placed bets.",
+        "Requests VRF, transitions to Dealing phase."
+      ],
+      "discriminator": [
+        38,
+        218,
+        247,
+        103,
+        218,
+        237,
+        24,
+        65
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_queue",
+          "writable": true
+        },
+        {
+          "name": "program_identity",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vrf_program",
+          "address": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz"
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "delegate_table",
+      "docs": [
+        "Delegate table + round PDAs to the Ephemeral Rollup validator."
+      ],
+      "discriminator": [
+        161,
+        66,
+        67,
+        113,
+        58,
+        219,
+        238,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                137,
+                129,
+                166,
+                66,
+                78,
+                129,
+                188,
+                200,
+                131,
+                215,
+                0,
+                195,
+                177,
+                151,
+                50,
+                187,
+                62,
+                57,
+                140,
+                193,
+                206,
+                235,
+                162,
+                39,
+                190,
+                207,
+                157,
+                114,
+                42,
+                105,
+                55,
+                35
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "buffer_round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                137,
+                129,
+                166,
+                66,
+                78,
+                129,
+                188,
+                200,
+                131,
+                215,
+                0,
+                195,
+                177,
+                151,
+                50,
+                187,
+                62,
+                57,
+                140,
+                193,
+                206,
+                235,
+                162,
+                39,
+                190,
+                207,
+                157,
+                114,
+                42,
+                105,
+                55,
+                35
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "owner_program",
+          "address": "AFmWzwWCUKECKbA8cc8U51RwetfLkZNhE5tPjJJGLsBG"
+        },
+        {
+          "name": "delegation_program",
+          "address": "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "finish_game",
+      "docs": [
+        "Host marks the game as finished."
+      ],
+      "discriminator": [
+        168,
+        120,
+        86,
+        113,
+        64,
+        116,
+        2,
+        146
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "join_table",
+      "docs": [
+        "A player joins an existing table. Buy-in credits are handled off-chain."
+      ],
+      "discriminator": [
+        14,
+        117,
+        84,
+        51,
+        95,
+        146,
+        171,
+        70
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "next_round",
+      "docs": [
+        "Called after a round is resolved to reset for next round."
+      ],
+      "discriminator": [
+        71,
+        165,
+        58,
+        85,
+        228,
+        54,
+        16,
+        73
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round.table_id",
+                "account": "Round"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "place_bet",
+      "docs": [
+        "Player places a bet during the Betting phase."
+      ],
+      "discriminator": [
+        222,
+        62,
+        67,
+        220,
+        63,
+        166,
+        126,
+        33
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        },
+        {
+          "name": "bet_amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "player_decide",
+      "docs": [
+        "Player chooses Draw or Stand during PlayerDecisions phase."
+      ],
+      "discriminator": [
+        30,
+        55,
+        221,
+        115,
+        179,
+        91,
+        134,
+        150
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_queue",
+          "writable": true
+        },
+        {
+          "name": "program_identity",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vrf_program",
+          "address": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz"
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        },
+        {
+          "name": "action",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "process_undelegation",
+      "discriminator": [
+        196,
+        28,
+        41,
+        206,
+        48,
+        37,
+        51,
+        167
+      ],
+      "accounts": [
+        {
+          "name": "base_account",
+          "writable": true
+        },
+        {
+          "name": "buffer"
+        },
+        {
+          "name": "payer",
+          "writable": true
+        },
+        {
+          "name": "system_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "account_seeds",
+          "type": {
+            "vec": "bytes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "settle_table",
+      "docs": [
+        "Mark a player as settled after game ends + undelegation."
+      ],
+      "discriminator": [
+        137,
+        147,
+        185,
+        185,
+        80,
+        61,
+        145,
+        115
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "start_game",
+      "docs": [
+        "Host starts the game — transitions WaitingForPlayers → Active.",
+        "Also initializes the Round PDA (persistent, reused across rounds)."
+      ],
+      "discriminator": [
+        249,
+        47,
+        252,
+        172,
+        184,
+        162,
+        245,
+        14
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "start_round",
+      "docs": [
+        "Start a new round — resets Round PDA, transitions to Betting phase.",
+        "Players must place bets before cards are dealt."
+      ],
+      "discriminator": [
+        144,
+        144,
+        43,
+        7,
+        193,
+        42,
+        217,
+        215
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "trigger_dealer_draw",
+      "docs": [
+        "Called when phase == DealerTurn. Requests VRF for dealer third card."
+      ],
+      "discriminator": [
+        118,
+        135,
+        71,
+        10,
+        227,
+        246,
+        206,
+        206
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_queue",
+          "writable": true
+        },
+        {
+          "name": "program_identity",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vrf_program",
+          "address": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz"
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "undelegate_table",
+      "docs": [
+        "Undelegate table + round PDAs back to the base layer."
+      ],
+      "discriminator": [
+        130,
+        193,
+        124,
+        218,
+        83,
+        75,
+        188,
+        233
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "BaccaratTable"
+              }
+            ]
+          }
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "magic_context",
+          "writable": true,
+          "address": "MagicContext1111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "BaccaratTable",
+      "discriminator": [
+        31,
+        245,
+        3,
+        63,
+        7,
+        15,
+        117,
+        146
+      ]
+    },
+    {
+      "name": "Round",
+      "discriminator": [
+        87,
+        127,
+        165,
+        51,
+        73,
+        78,
+        116,
+        174
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidMaxPlayers",
+      "msg": "Invalid max players — must be 1–7"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidBuyIn",
+      "msg": "Buy-in must be greater than zero"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidBetAmount",
+      "msg": "Bet amount must be greater than zero"
+    },
+    {
+      "code": 6003,
+      "name": "BetExceedsPot",
+      "msg": "Bet cannot exceed the pot"
+    },
+    {
+      "code": 6004,
+      "name": "AlreadyBet",
+      "msg": "Player has already placed a bet"
+    },
+    {
+      "code": 6005,
+      "name": "NotAllBet",
+      "msg": "Not all players have placed bets"
+    },
+    {
+      "code": 6006,
+      "name": "TableNotWaiting",
+      "msg": "Table is not in WaitingForPlayers state"
+    },
+    {
+      "code": 6007,
+      "name": "TableFull",
+      "msg": "Table is full"
+    },
+    {
+      "code": 6008,
+      "name": "AlreadyJoined",
+      "msg": "Player has already joined this table"
+    },
+    {
+      "code": 6009,
+      "name": "NotHost",
+      "msg": "Only the host can perform this action"
+    },
+    {
+      "code": 6010,
+      "name": "GameNotActive",
+      "msg": "Game is not active"
+    },
+    {
+      "code": 6011,
+      "name": "WrongPhase",
+      "msg": "Wrong phase for this action"
+    },
+    {
+      "code": 6012,
+      "name": "InvalidDecisionIndex",
+      "msg": "Invalid decision index"
+    },
+    {
+      "code": 6013,
+      "name": "NotYourTurn",
+      "msg": "It is not your turn to decide"
+    },
+    {
+      "code": 6014,
+      "name": "AlreadyDecided",
+      "msg": "Player has already decided"
+    },
+    {
+      "code": 6015,
+      "name": "InvalidAction",
+      "msg": "Invalid action — must be 0 (Stand) or 1 (Draw)"
+    },
+    {
+      "code": 6016,
+      "name": "RoundNotResolved",
+      "msg": "Round has not been resolved yet"
+    },
+    {
+      "code": 6017,
+      "name": "GameNotFinished",
+      "msg": "Game is not finished yet"
+    },
+    {
+      "code": 6018,
+      "name": "NotAPlayer",
+      "msg": "Player is not a member of this table"
+    },
+    {
+      "code": 6019,
+      "name": "AlreadySettled",
+      "msg": "Player has already been settled"
+    },
+    {
+      "code": 6020,
+      "name": "NotAllSettled",
+      "msg": "Not all players have been settled yet"
+    }
+  ],
+  "types": [
+    {
+      "name": "BaccaratTable",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "table_id",
+            "type": "u64"
+          },
+          {
+            "name": "players",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "buy_in_amount",
+            "type": "u64"
+          },
+          {
+            "name": "pot",
+            "type": "u64"
+          },
+          {
+            "name": "max_players",
+            "type": "u8"
+          },
+          {
+            "name": "state",
+            "type": {
+              "defined": {
+                "name": "TableState"
+              }
+            }
+          },
+          {
+            "name": "round_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "balances",
+            "type": {
+              "vec": "i64"
+            }
+          },
+          {
+            "name": "settled",
+            "type": {
+              "vec": "bool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DealtCard",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "rank",
+            "type": "u8"
+          },
+          {
+            "name": "suit_byte",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PlayerAction",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Waiting"
+          },
+          {
+            "name": "Draw"
+          },
+          {
+            "name": "Stand"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PlayerHand",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "cards",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "DealtCard"
+                }
+              }
+            }
+          },
+          {
+            "name": "score",
+            "type": "u8"
+          },
+          {
+            "name": "action",
+            "type": {
+              "defined": {
+                "name": "PlayerAction"
+              }
+            }
+          },
+          {
+            "name": "outcome",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "RoundOutcome"
+                }
+              }
+            }
+          },
+          {
+            "name": "bet_amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Round",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "table_id",
+            "type": "u64"
+          },
+          {
+            "name": "round_number",
+            "type": "u32"
+          },
+          {
+            "name": "phase",
+            "type": {
+              "defined": {
+                "name": "RoundPhase"
+              }
+            }
+          },
+          {
+            "name": "player_hands",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "PlayerHand"
+                }
+              }
+            }
+          },
+          {
+            "name": "dealer_hand",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "DealtCard"
+                }
+              }
+            }
+          },
+          {
+            "name": "dealer_score",
+            "type": "u8"
+          },
+          {
+            "name": "decision_index",
+            "type": "u8"
+          },
+          {
+            "name": "vrf_count",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundOutcome",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Win"
+          },
+          {
+            "name": "Lose"
+          },
+          {
+            "name": "Tie"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundPhase",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Idle"
+          },
+          {
+            "name": "Betting"
+          },
+          {
+            "name": "Dealing"
+          },
+          {
+            "name": "PlayerDecisions"
+          },
+          {
+            "name": "DealerTurn"
+          },
+          {
+            "name": "Revealing"
+          },
+          {
+            "name": "Resolved"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TableState",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "WaitingForPlayers"
+          },
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Finished"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -8,7 +8,7 @@ const GAMES = [
   {
     title: "In-Between",
     description:
-      "Multiplayer card game — bet on whether a third card falls between two dealt cards. Join a table, build the pot, and test your luck.",
+      "Bet on whether the third card lands between two dealt cards. Join a table, build the pot, and test your luck.",
     href: "/games/in-between",
     icon: "\u{1F0CF}",
     accentColor: "red" as const,
@@ -20,13 +20,25 @@ const GAMES = [
   {
     title: "TOTO Lottery",
     description:
-      "Daily lottery — pick 6 numbers from 1–49. Provably fair VRF draw every day. Match numbers to win from the prize pool.",
+      "Pick 6 numbers from 1–49. Provably fair VRF draw every day. Match numbers to win your share of the prize pool.",
     href: "/games/lottery",
     icon: "\u{1F3B1}",
     accentColor: "gold" as const,
     stats: [
       { label: "Prize Pool", value: "—" },
       { label: "Next Draw", value: "—" },
+    ],
+  },
+  {
+    title: "Baccarat CNY",
+    description:
+      "Place your bet, draw or stand, and beat the dealer. Closest to 9 wins. Up to 7 players per table.",
+    href: "/games/baccarat",
+    icon: "\u{1F004}",
+    accentColor: "red" as const,
+    stats: [
+      { label: "Players Online", value: "—" },
+      { label: "Tables Open", value: "—" },
     ],
   },
 ];
@@ -99,7 +111,7 @@ export default function LobbyPage() {
           <h3 className="mb-6 text-sm font-semibold uppercase tracking-wider text-text-muted">
             Choose a Game
           </h3>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             {GAMES.map((game) => (
               <GameCard key={game.href} {...game} />
             ))}

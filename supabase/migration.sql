@@ -91,6 +91,17 @@ CREATE TABLE lottery_tickets (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 8. Baccarat tables
+CREATE TABLE baccarat_tables (
+  table_id BIGINT PRIMARY KEY,
+  host_wallet TEXT NOT NULL,
+  players TEXT[] NOT NULL DEFAULT '{}',
+  buy_in NUMERIC NOT NULL,
+  pot NUMERIC NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'waiting',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ============================================================================
 -- Indexes
 -- ============================================================================
@@ -104,6 +115,7 @@ CREATE INDEX idx_inbetween_turns_table ON inbetween_turns(table_id);
 CREATE INDEX idx_lottery_draws_state ON lottery_draws(state);
 CREATE INDEX idx_lottery_tickets_draw ON lottery_tickets(draw_id);
 CREATE INDEX idx_lottery_tickets_owner ON lottery_tickets(owner_wallet);
+CREATE INDEX idx_baccarat_tables_state ON baccarat_tables(state);
 
 -- ============================================================================
 -- RLS Policies (Row Level Security)
@@ -116,6 +128,7 @@ ALTER TABLE inbetween_tables ENABLE ROW LEVEL SECURITY;
 ALTER TABLE inbetween_turns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE lottery_draws ENABLE ROW LEVEL SECURITY;
 ALTER TABLE lottery_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE baccarat_tables ENABLE ROW LEVEL SECURITY;
 
 -- Users: anyone can read, service role can write
 CREATE POLICY "Users are viewable by everyone" ON users FOR SELECT USING (true);
@@ -144,6 +157,10 @@ CREATE POLICY "Service role manages draws" ON lottery_draws FOR ALL USING (true)
 -- Lottery tickets: all readable
 CREATE POLICY "Tickets are viewable by everyone" ON lottery_tickets FOR SELECT USING (true);
 CREATE POLICY "Service role manages tickets" ON lottery_tickets FOR ALL USING (true) WITH CHECK (true);
+
+-- Baccarat tables: all readable, service role manages
+CREATE POLICY "Baccarat tables are viewable by everyone" ON baccarat_tables FOR SELECT USING (true);
+CREATE POLICY "Service role manages baccarat tables" ON baccarat_tables FOR ALL USING (true) WITH CHECK (true);
 
 -- ============================================================================
 -- Helper function: atomically adjust credits + log transaction

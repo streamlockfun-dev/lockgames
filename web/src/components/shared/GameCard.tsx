@@ -32,7 +32,7 @@ export function GameCard({
   return (
     <Link href={href} className="group block rounded-xl focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark">
       <div
-        className={`rounded-xl border border-border bg-bg-card p-6 transition-[border-color,background-color] duration-200 ${borderHover} hover:bg-bg-surface`}
+        className={`h-full rounded-xl border border-border bg-bg-card p-6 transition-[border-color,background-color] duration-200 ${borderHover} hover:bg-bg-surface`}
       >
         <div className="flex items-start gap-4">
           <div

@@ -19,6 +19,65 @@ import { getConnection, getFaucetPayer } from "@/lib/server-wallet";
 const MAX_FAUCET_LOCK = 1_000; // 1000 $LOCK max per call
 const UNIT = 10 ** LOCK_TOKEN_DECIMALS;
 
+// Rate limit: per-wallet cooldown and per-IP hourly cap (devnet $LOCK minting)
+const FAUCET_WALLET_COOLDOWN_MS =
+  Number(process.env.FAUCET_WALLET_COOLDOWN_MS) || 5 * 60 * 1000; // 5 min default
+const FAUCET_IP_MAX_PER_HOUR =
+  Number(process.env.FAUCET_IP_MAX_PER_HOUR) || 20;
+
+const lastMintByWallet = new Map<string, number>();
+const ipUsage = new Map<string, { count: number; resetAt: number }>();
+
+function getClientIp(request: Request): string {
+  const xff = request.headers.get("x-forwarded-for");
+  const xri = request.headers.get("x-real-ip");
+  return (xff?.split(",")[0]?.trim() || xri || "unknown").toLowerCase();
+}
+
+/** Enforce rate limits; returns error response or null if allowed. */
+function checkRateLimit(request: Request, walletStr: string): NextResponse | null {
+  const ip = getClientIp(request);
+  const now = Date.now();
+
+  // Per-wallet cooldown
+  const lastWallet = lastMintByWallet.get(walletStr);
+  if (lastWallet != null && now - lastWallet < FAUCET_WALLET_COOLDOWN_MS) {
+    const waitSec = Math.ceil(
+      (FAUCET_WALLET_COOLDOWN_MS - (now - lastWallet)) / 1000
+    );
+    return NextResponse.json(
+      {
+        error: "Rate limited. One mint per wallet per cooldown period.",
+        retryAfterSeconds: waitSec,
+      },
+      { status: 429, headers: { "Retry-After": String(waitSec) } }
+    );
+  }
+
+  // Per-IP hourly cap
+  let entry = ipUsage.get(ip);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + 60 * 60 * 1000 };
+    ipUsage.set(ip, entry);
+  }
+  if (entry.count >= FAUCET_IP_MAX_PER_HOUR) {
+    return NextResponse.json(
+      {
+        error: "Hourly mint limit reached for this network. Try again later.",
+      },
+      { status: 429 }
+    );
+  }
+  entry.count += 1;
+
+  return null;
+}
+
+/** Record successful mint for rate limiting. */
+function recordMint(walletStr: string): void {
+  lastMintByWallet.set(walletStr, Date.now());
+}
+
 // faucet_mint discriminator from IDL
 const DISC_FAUCET_MINT = Buffer.from([47, 229, 221, 88, 0, 56, 156, 38]);
 
@@ -43,6 +102,9 @@ export async function POST(request: Request) {
     if (amountHuman <= 0) {
       return NextResponse.json({ error: "amount must be positive" }, { status: 400 });
     }
+
+    const rateLimitError = checkRateLimit(request, walletStr);
+    if (rateLimitError) return rateLimitError;
 
     let recipient: PublicKey;
     try {
@@ -114,6 +176,7 @@ export async function POST(request: Request) {
     const signature = await connection.sendRawTransaction(tx.serialize());
     await connection.confirmTransaction(signature, "confirmed");
 
+    recordMint(walletStr);
     return NextResponse.json({
       status: "ok",
       amount: amountHuman,
