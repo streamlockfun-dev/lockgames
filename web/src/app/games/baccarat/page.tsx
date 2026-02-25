@@ -25,6 +25,7 @@ import {
 } from "@/idl/baccarat";
 import { formatCredits } from "@/lib/solana";
 import toast from "react-hot-toast";
+import { GameComments } from "@/components/shared/GameComments";
 
 type SortOption = "latest" | "highest-buyin" | "lowest-buyin" | "most-players";
 
@@ -680,6 +681,11 @@ function BaccaratContent() {
             )}
           </div>
         )}
+
+        {/* Community Comments & Likes */}
+        <div className="mx-auto mt-8 max-w-5xl">
+          <GameComments contentId="game:baccarat" />
+        </div>
       </main>
 
       {/* Create Table Modal */}

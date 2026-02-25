@@ -23,6 +23,7 @@ import { hitsPost } from "@/lib/cardUtils";
 import { getSolscanTxUrl } from "@/lib/solana";
 import { CLUSTER } from "@/constants";
 import toast from "react-hot-toast";
+import { GameComments } from "@/components/shared/GameComments";
 
 type SortOption = "latest" | "highest-pot" | "lowest-buyin" | "highest-buyin" | "most-players";
 
@@ -749,6 +750,11 @@ function InBetweenContent() {
             )}
           </div>
         )}
+
+        {/* Community Comments & Likes */}
+        <div className="mx-auto mt-8 max-w-5xl">
+          <GameComments contentId="game:in-between" />
+        </div>
       </main>
 
       {/* Create Table Modal */}

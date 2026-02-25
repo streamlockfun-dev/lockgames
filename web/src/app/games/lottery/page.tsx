@@ -21,6 +21,7 @@ import {
   LOTTERY_TICKET_PRICE,
 } from "@/constants";
 import { formatCredits } from "@/lib/solana";
+import { GameComments } from "@/components/shared/GameComments";
 
 export default function LotteryPage() {
   const { connected } = useWallet();
@@ -481,6 +482,11 @@ export default function LotteryPage() {
             <DrawHistory draws={previousDraws} />
           </div>
         )}
+
+        {/* Community Comments & Likes */}
+        <div className="mt-8">
+          <GameComments contentId="game:lottery" />
+        </div>
       </main>
 
       {/* Rules Modal */}
