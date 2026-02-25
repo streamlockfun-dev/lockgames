@@ -21,6 +21,7 @@ import {
   LOTTERY_TICKET_PRICE,
 } from "@/constants";
 import { formatCredits } from "@/lib/solana";
+import { LobbyChat } from "@/components/shared/LobbyChat";
 
 export default function LotteryPage() {
   const { connected } = useWallet();
@@ -481,6 +482,11 @@ export default function LotteryPage() {
             <DrawHistory draws={previousDraws} />
           </div>
         )}
+
+        {/* Lobby Chat */}
+        <div className="mt-8">
+          <LobbyChat contentId="lobby:lottery" />
+        </div>
       </main>
 
       {/* Rules Modal */}
