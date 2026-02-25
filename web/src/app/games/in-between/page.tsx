@@ -80,6 +80,7 @@ function InBetweenContent() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("latest");
+  const [showArchived, setShowArchived] = useState(false);
 
   const lobby = useInBetweenLobby();
   const game = useInBetweenTable(view === "table" ? activeTableId : null);
@@ -140,6 +141,14 @@ function InBetweenContent() {
     [lobby.tables, sortBy]
   );
 
+  const displayTables = useMemo(
+    () =>
+      sortedTables.filter((t) =>
+        showArchived ? t.state === TableState.Finished : t.state !== TableState.Finished
+      ),
+    [sortedTables, showArchived]
+  );
+
   return (
     <div className="min-h-screen bg-bg-dark">
       {/* Header */}
@@ -187,9 +196,20 @@ function InBetweenContent() {
           <div className="space-y-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
-                Open Tables
+                {showArchived ? "Archived Tables" : "Open Tables"}
               </h2>
               <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowArchived(!showArchived)}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark ${
+                    showArchived
+                      ? "border-gold-primary bg-gold-primary/20 text-gold-primary"
+                      : "border-border bg-bg-surface text-text-muted hover:border-gold-primary/60 hover:text-gold-primary"
+                  }`}
+                >
+                  {showArchived ? "Open tables" : "Archived"}
+                </button>
                 <div className="flex items-center gap-1.5">
                   <label htmlFor="sort-tables" className="sr-only">Sort tables</label>
                   <select
@@ -205,6 +225,7 @@ function InBetweenContent() {
                     ))}
                   </select>
                 </div>
+                {!showArchived && (
                 <button
                   onClick={() => setCreateModalOpen(true)}
                   disabled={!connected}
@@ -212,6 +233,7 @@ function InBetweenContent() {
                 >
                   Create Table
                 </button>
+                )}
               </div>
             </div>
 
@@ -221,11 +243,12 @@ function InBetweenContent() {
               </div>
             ) : (
               <TableLobby
-                tables={sortedTables}
+                tables={displayTables}
                 onJoin={handleJoin}
                 onSelect={handleSelect}
                 joining={lobby.joining}
                 walletPubkey={publicKey}
+                emptyMessage={showArchived ? "No archived tables." : undefined}
               />
             )}
 

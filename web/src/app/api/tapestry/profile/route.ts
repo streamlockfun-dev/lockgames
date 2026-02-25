@@ -16,7 +16,11 @@ export async function GET(req: NextRequest) {
       apiKey: TAPESTRY_API_KEY,
       walletAddress: wallet,
     });
-    const profiles = data.profiles ?? [];
+    // SDK returns { profiles: [{ profile: {...}, wallet, ... }] } — unwrap the nested profile objects
+    const profiles = (data.profiles ?? []).map((item: Record<string, unknown>) => {
+      const inner = item.profile;
+      return typeof inner === "object" && inner !== null ? inner : item;
+    });
     return NextResponse.json({ profiles });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Failed to fetch profile";

@@ -4,6 +4,7 @@ import { Suspense, useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { PublicKey } from "@solana/web3.js";
 import { WalletButton } from "@/components/shared/WalletButton";
 import { PotDisplay } from "@/components/shared/PotDisplay";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
@@ -22,6 +23,7 @@ import {
   PlayerAction,
   RoundOutcome,
   type BaccaratTable,
+  type RoundLogEntry,
 } from "@/idl/baccarat";
 import { formatCredits } from "@/lib/solana";
 import toast from "react-hot-toast";
@@ -79,6 +81,7 @@ function BaccaratContent() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("latest");
+  const [showArchived, setShowArchived] = useState(false);
 
   const lobby = useBaccaratLobby();
   const game = useBaccaratTable(view === "table" ? activeTableId : null);
@@ -124,6 +127,16 @@ function BaccaratContent() {
   const sortedTables = useMemo(
     () => sortTables(lobby.tables, sortBy),
     [lobby.tables, sortBy]
+  );
+
+  const displayTables = useMemo(
+    () =>
+      sortedTables.filter((t) =>
+        showArchived
+          ? t.state === BaccaratTableState.Finished
+          : t.state !== BaccaratTableState.Finished
+      ),
+    [sortedTables, showArchived]
   );
 
   // Find current player's hand in the round
@@ -189,9 +202,20 @@ function BaccaratContent() {
           <div className="space-y-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
-                Baccarat Tables
+                {showArchived ? "Archived Tables" : "Baccarat Tables"}
               </h2>
               <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowArchived(!showArchived)}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark ${
+                    showArchived
+                      ? "border-gold-primary bg-gold-primary/20 text-gold-primary"
+                      : "border-border bg-bg-surface text-text-muted hover:border-gold-primary/60 hover:text-gold-primary"
+                  }`}
+                >
+                  {showArchived ? "Open tables" : "Archived"}
+                </button>
                 <div className="flex items-center gap-1.5">
                   <label htmlFor="sort-baccarat" className="sr-only">
                     Sort tables
@@ -209,6 +233,7 @@ function BaccaratContent() {
                     ))}
                   </select>
                 </div>
+                {!showArchived && (
                 <button
                   onClick={() => setCreateModalOpen(true)}
                   disabled={!connected}
@@ -216,6 +241,7 @@ function BaccaratContent() {
                 >
                   Create Table
                 </button>
+                )}
               </div>
             </div>
 
@@ -225,11 +251,12 @@ function BaccaratContent() {
               </div>
             ) : (
               <TableLobby
-                tables={sortedTables}
+                tables={displayTables}
                 onJoin={handleJoin}
                 onSelect={handleSelect}
                 joining={lobby.joining}
                 walletPubkey={publicKey}
+                emptyMessage={showArchived ? "No archived tables." : undefined}
               />
             )}
 
@@ -340,42 +367,8 @@ function BaccaratContent() {
                   const isNegative = playerBalance < 0;
                   const isSettled = game.table!.settled.some(Boolean);
 
-                  // Show the last round's cards + outcome if round data exists
-                  const hasResolvedRound =
-                    game.round &&
-                    game.round.playerHands.length > 0 &&
-                    game.round.dealerHand.length > 0;
-
-                  const finishedMyHand =
-                    hasResolvedRound && publicKey
-                      ? game.round!.playerHands.find((h) => h.player.equals(publicKey))
-                      : null;
-
                   return (
                     <div className="space-y-6">
-                      {/* Show last round's cards if available */}
-                      {hasResolvedRound && (
-                        <HandDisplay
-                          playerHands={game.round!.playerHands}
-                          dealerHand={game.round!.dealerHand}
-                          dealerScore={game.round!.dealerScore}
-                          currentPlayerKey={publicKey}
-                          phase={RoundPhase.Resolved}
-                        />
-                      )}
-
-                      {/* Show round outcome for current player */}
-                      {finishedMyHand && finishedMyHand.outcome && (
-                        <ResolvedPanel
-                          outcome={finishedMyHand.outcome}
-                          myScore={finishedMyHand.score}
-                          dealerScore={game.round!.dealerScore}
-                          betAmount={finishedMyHand.betAmount}
-                          onNextRound={() => {}} // no next round — game is over
-                          gameOver
-                        />
-                      )}
-
                       {/* Game Over + settlement panel */}
                       <div className="rounded-xl border border-gold-primary/50 bg-gold-primary/5 p-8 text-center">
                         <p className="mb-2 text-lg font-bold text-gold-primary">
@@ -669,6 +662,17 @@ function BaccaratContent() {
                   </>
                 )}
 
+                {/* Your Winnings — Net P&L panel */}
+                {game.table.state === BaccaratTableState.Active && publicKey && (
+                  <BaccaratWinnings
+                    roundLog={game.roundLog}
+                    buyIn={Number(game.table.buyInAmount)}
+                    currentPlayer={publicKey}
+                    balances={game.table.balances}
+                    players={game.table.players}
+                  />
+                )}
+
                 {/* Round History */}
                 {game.roundLog.length > 0 && (
                   <div className="rounded-xl border border-border bg-bg-card p-4">
@@ -754,6 +758,115 @@ function BaccaratContent() {
           </section>
         </div>
       </RulesModal>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Your Winnings — Net P&L panel (matches In-Between style)
+// ---------------------------------------------------------------------------
+
+function BaccaratWinnings({
+  roundLog,
+  buyIn,
+  currentPlayer,
+  balances,
+  players,
+}: {
+  roundLog: RoundLogEntry[];
+  buyIn: number;
+  currentPlayer: PublicKey;
+  balances: bigint[];
+  players: PublicKey[];
+}) {
+  // On-chain balance is the authoritative P&L
+  const playerIdx = players.findIndex((p) => p.equals(currentPlayer));
+  const netUnits = playerIdx >= 0 ? Number(balances[playerIdx]) : 0;
+
+  // Win/loss/tie counts from roundLog
+  let wins = 0;
+  let losses = 0;
+  let ties = 0;
+  let roundsPlayed = 0;
+  for (const entry of roundLog) {
+    const result = entry.playerResults.find((r) => r.player.equals(currentPlayer));
+    if (!result) continue;
+    roundsPlayed++;
+    if (result.outcome === RoundOutcome.Win) wins++;
+    else if (result.outcome === RoundOutcome.Lose) losses++;
+    else ties++;
+  }
+
+  const netDisplay = formatCredits(Math.abs(netUnits));
+  const isPositive = netUnits > 0;
+  const isNegative = netUnits < 0;
+  const buyInDisplay = formatCredits(buyIn);
+
+  return (
+    <div className="rounded-xl border border-border bg-bg-card p-5 flex flex-col">
+      <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-text-muted">
+        Your Winnings
+      </h3>
+
+      {/* Net P&L */}
+      <div className="mb-5">
+        <p className="text-xs text-text-muted">Net P&L</p>
+        <p
+          className={`font-mono text-2xl font-bold tabular-nums ${
+            isPositive
+              ? "text-green-win"
+              : isNegative
+                ? "text-red-light"
+                : "text-text-primary"
+          }`}
+        >
+          {isPositive ? "+" : isNegative ? "-" : ""}
+          {netDisplay} credits
+        </p>
+      </div>
+
+      {/* Stats grid */}
+      <div className="grid grid-cols-3 gap-3 mb-5">
+        <div className="rounded-lg bg-bg-surface p-3">
+          <p className="text-[10px] uppercase tracking-wider text-text-muted">Wins</p>
+          <p className="font-mono text-lg font-bold text-green-win">{wins}</p>
+        </div>
+        <div className="rounded-lg bg-bg-surface p-3">
+          <p className="text-[10px] uppercase tracking-wider text-text-muted">Losses</p>
+          <p className="font-mono text-lg font-bold text-red-light">{losses}</p>
+        </div>
+        <div className="rounded-lg bg-bg-surface p-3">
+          <p className="text-[10px] uppercase tracking-wider text-text-muted">Ties</p>
+          <p className="font-mono text-lg font-bold text-gold-primary">{ties}</p>
+        </div>
+      </div>
+
+      {/* Footer stats */}
+      <div className="border-t border-border pt-3">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-text-muted">Buy-in</span>
+          <span className="font-mono text-text-primary">{buyInDisplay} credits</span>
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-xs">
+          <span className="text-text-muted">Rounds played</span>
+          <span className="font-mono text-text-primary">{roundsPlayed}</span>
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-xs">
+          <span className="text-text-muted">Win rate</span>
+          <span className="font-mono text-text-primary">
+            {roundsPlayed > 0
+              ? `${Math.round((wins / roundsPlayed) * 100)}%`
+              : "\u2014"}
+          </span>
+        </div>
+      </div>
+
+      {/* Empty state */}
+      {roundsPlayed === 0 && (
+        <p className="mt-4 text-center text-xs text-text-muted">
+          Play your first round to start tracking
+        </p>
+      )}
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { tapestry, TAPESTRY_API_KEY } from "@/lib/tapestry";
+import { TAPESTRY_API_KEY } from "@/lib/tapestry";
+
+const API = "https://api.usetapestry.dev/api/v1";
 
 /**
  * POST /api/tapestry/likes
- * Like a content node or comment.
  * Body: { nodeId, profileId }
  */
 export async function POST(req: NextRequest) {
@@ -18,11 +19,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await tapestry.likes.likesCreate(
-      { nodeId, apiKey: TAPESTRY_API_KEY },
-      { startId: profileId }
+    const res = await fetch(
+      `${API}/likes/${encodeURIComponent(nodeId)}?apiKey=${TAPESTRY_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ startId: profileId }),
+      }
     );
-
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return NextResponse.json({ error: data.error || "Tapestry error" }, { status: res.status });
+    }
     return NextResponse.json({ ok: true });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Failed to like";
@@ -32,7 +40,6 @@ export async function POST(req: NextRequest) {
 
 /**
  * DELETE /api/tapestry/likes
- * Unlike a content node or comment.
  * Body: { nodeId, profileId }
  */
 export async function DELETE(req: NextRequest) {
@@ -47,11 +54,18 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    await tapestry.likes.likesDelete(
-      { nodeId, apiKey: TAPESTRY_API_KEY },
-      { startId: profileId }
+    const res = await fetch(
+      `${API}/likes/${encodeURIComponent(nodeId)}?apiKey=${TAPESTRY_API_KEY}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ startId: profileId }),
+      }
     );
-
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return NextResponse.json({ error: data.error || "Tapestry error" }, { status: res.status });
+    }
     return NextResponse.json({ ok: true });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Failed to unlike";

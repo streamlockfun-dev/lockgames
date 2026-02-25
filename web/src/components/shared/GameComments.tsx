@@ -31,6 +31,7 @@ export function GameComments({ contentId }: GameCommentsProps) {
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [rateLimitMsg, setRateLimitMsg] = useState("");
 
   const fetchComments = useCallback(async () => {
     try {
@@ -62,33 +63,37 @@ export function GameComments({ contentId }: GameCommentsProps) {
     }
   }, [contentId, profile?.id]);
 
-  // Ensure content node exists, then fetch
+  // Ensure content node exists (requires a profile), then fetch
   useEffect(() => {
     async function init() {
-      // Create content node if it doesn't exist
-      try {
-        await fetch("/api/tapestry/content", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: contentId,
-            properties: [
-              { key: "type", value: "game_page" },
-            ],
-          }),
-        });
-      } catch {
-        // ignore — may already exist
+      // Create content node if it doesn't exist — needs profileId
+      if (profile?.id) {
+        try {
+          await fetch("/api/tapestry/content", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: contentId,
+              profileId: profile.id,
+              properties: [
+                { key: "type", value: "game_page" },
+              ],
+            }),
+          });
+        } catch {
+          // ignore — may already exist
+        }
       }
       fetchComments();
       fetchContentInfo();
     }
     init();
-  }, [contentId, fetchComments, fetchContentInfo]);
+  }, [contentId, profile?.id, fetchComments, fetchContentInfo]);
 
   async function handlePost() {
     if (!profile || !text.trim()) return;
     setPosting(true);
+    setRateLimitMsg("");
     try {
       const res = await fetch("/api/tapestry/comments", {
         method: "POST",
@@ -99,6 +104,10 @@ export function GameComments({ contentId }: GameCommentsProps) {
           text: text.trim(),
         }),
       });
+      if (res.status === 429) {
+        setRateLimitMsg("Slow down — max 3 comments per hour");
+        return;
+      }
       if (res.ok) {
         setText("");
         fetchComments();
@@ -204,6 +213,9 @@ export function GameComments({ contentId }: GameCommentsProps) {
         <div className="border-b border-border px-4 py-3 text-xs text-text-muted">
           Connect wallet & set up profile to comment
         </div>
+      )}
+      {rateLimitMsg && (
+        <div className="px-4 py-1.5 text-xs text-red-400">{rateLimitMsg}</div>
       )}
 
       {/* Comments list */}

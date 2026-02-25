@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { tapestry, TAPESTRY_API_KEY } from "@/lib/tapestry";
+import { TAPESTRY_API_KEY } from "@/lib/tapestry";
+
+const API = "https://api.usetapestry.dev/api/v1";
+
+/* ── In-memory cache of content IDs already created ── */
+const createdContentIds = new Set<string>();
 
 /**
  * GET /api/tapestry/content?id=<contentId>&requestingProfileId=<optional>
- * Get content details (includes like count, comment count, hasLiked).
  */
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id");
@@ -15,22 +19,23 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("requestingProfileId") || undefined;
 
   try {
-    const data = await tapestry.contents.contentsDetail({
-      id,
-      apiKey: TAPESTRY_API_KEY,
-      requestingProfileId,
-    });
+    const params = new URLSearchParams({ apiKey: TAPESTRY_API_KEY });
+    if (requestingProfileId) params.set("requestingProfileId", requestingProfileId);
+
+    const res = await fetch(`${API}/contents/${encodeURIComponent(id)}?${params}`);
+    const data = await res.json();
+    if (!res.ok) {
+      return NextResponse.json({ error: data.error || "Tapestry error" }, { status: res.status });
+    }
     return NextResponse.json(data);
   } catch (e: unknown) {
-    const message =
-      e instanceof Error ? e.message : "Failed to fetch content";
+    const message = e instanceof Error ? e.message : "Failed to fetch content";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 /**
  * POST /api/tapestry/content
- * Find or create a content node (for game pages).
  * Body: { id, profileId?, properties? }
  */
 export async function POST(req: NextRequest) {
@@ -42,19 +47,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "id required" }, { status: 400 });
     }
 
-    const result = await tapestry.contents.findOrCreateCreate(
-      { apiKey: TAPESTRY_API_KEY },
-      {
+    // Return cached response if we already created this content node
+    if (createdContentIds.has(id)) {
+      return NextResponse.json({ id, cached: true });
+    }
+
+    const res = await fetch(`${API}/contents/findOrCreate?apiKey=${TAPESTRY_API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         id,
         profileId: profileId || undefined,
         properties: properties || undefined,
-      }
-    );
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return NextResponse.json({ error: data.error || "Tapestry error" }, { status: res.status });
+    }
 
-    return NextResponse.json(result);
+    createdContentIds.add(id);
+    return NextResponse.json(data);
   } catch (e: unknown) {
-    const message =
-      e instanceof Error ? e.message : "Failed to create content";
+    const message = e instanceof Error ? e.message : "Failed to create content";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

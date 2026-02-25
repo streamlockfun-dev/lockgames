@@ -26,6 +26,7 @@ export function LobbyChat({ contentId, pollInterval = 5000 }: LobbyChatProps) {
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [rateLimitMsg, setRateLimitMsg] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -44,26 +45,29 @@ export function LobbyChat({ contentId, pollInterval = 5000 }: LobbyChatProps) {
     }
   }, [contentId]);
 
-  // Init content node + first fetch
+  // Init content node (requires profile) + first fetch
   useEffect(() => {
     async function init() {
-      try {
-        await fetch("/api/tapestry/content", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: contentId,
-            properties: [{ key: "type", value: "lobby_chat" }],
-          }),
-        });
-      } catch {
-        // ignore
+      if (profile?.id) {
+        try {
+          await fetch("/api/tapestry/content", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: contentId,
+              profileId: profile.id,
+              properties: [{ key: "type", value: "lobby_chat" }],
+            }),
+          });
+        } catch {
+          // ignore
+        }
       }
       await fetchMessages();
       setInitialized(true);
     }
     init();
-  }, [contentId, fetchMessages]);
+  }, [contentId, profile?.id, fetchMessages]);
 
   // Auto-poll
   useEffect(() => {
@@ -80,6 +84,7 @@ export function LobbyChat({ contentId, pollInterval = 5000 }: LobbyChatProps) {
   async function handleSend() {
     if (!profile || !text.trim()) return;
     setPosting(true);
+    setRateLimitMsg("");
     try {
       const res = await fetch("/api/tapestry/comments", {
         method: "POST",
@@ -90,6 +95,10 @@ export function LobbyChat({ contentId, pollInterval = 5000 }: LobbyChatProps) {
           text: text.trim(),
         }),
       });
+      if (res.status === 429) {
+        setRateLimitMsg("Slow down — max 3 messages per hour");
+        return;
+      }
       if (res.ok) {
         setText("");
         fetchMessages();
@@ -151,6 +160,9 @@ export function LobbyChat({ contentId, pollInterval = 5000 }: LobbyChatProps) {
       </div>
 
       {/* Input */}
+      {rateLimitMsg && (
+        <div className="px-3 py-1.5 text-xs text-red-400">{rateLimitMsg}</div>
+      )}
       {profile ? (
         <div className="flex gap-2 border-t border-border px-3 py-2">
           <input

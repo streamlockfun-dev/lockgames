@@ -13,6 +13,8 @@ interface TableLobbyProps {
   onSelect: (tableId: bigint) => void;
   joining: boolean;
   walletPubkey?: PublicKey | null;
+  /** When provided, used as the empty state message (e.g. "No archived tables.") */
+  emptyMessage?: string;
 }
 
 export function TableLobby({
@@ -21,11 +23,12 @@ export function TableLobby({
   onSelect,
   joining,
   walletPubkey,
+  emptyMessage,
 }: TableLobbyProps) {
   if (tables.length === 0) {
     return (
       <div className="rounded-xl border border-border bg-bg-card p-12 text-center">
-        <p className="text-text-muted">No open tables. Create one to start!</p>
+        <p className="text-text-muted">{emptyMessage ?? "No open tables. Create one to start!"}</p>
       </div>
     );
   }
@@ -35,6 +38,7 @@ export function TableLobby({
       {tables.map((table) => {
         const isWaiting = table.state === BaccaratTableState.WaitingForPlayers;
         const isActive = table.state === BaccaratTableState.Active;
+        const isFinished = table.state === BaccaratTableState.Finished;
         const isFull = table.players.length >= table.maxPlayers;
         const isAlreadyIn = walletPubkey
           ? table.players.some((p) => p.equals(walletPubkey))
@@ -44,9 +48,11 @@ export function TableLobby({
           <div
             key={table.tableId.toString()}
             className={`rounded-xl border p-4 transition-[border-color,background-color] ${
-              isActive
-                ? "border-gold-primary/50 bg-gold-primary/5"
-                : "border-border bg-bg-card"
+              isFinished
+                ? "border-border bg-bg-card opacity-90"
+                : isActive
+                  ? "border-gold-primary/50 bg-gold-primary/5"
+                  : "border-border bg-bg-card"
             }`}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -56,11 +62,13 @@ export function TableLobby({
                 </h3>
                 <span
                   className={`mt-0.5 inline-block text-xs font-medium ${
-                    isActive
-                      ? "text-gold-primary"
-                      : isWaiting
-                        ? "text-green-win"
-                        : "text-text-muted"
+                    isFinished
+                      ? "text-text-muted"
+                      : isActive
+                        ? "text-gold-primary"
+                        : isWaiting
+                          ? "text-green-win"
+                          : "text-text-muted"
                   }`}
                 >
                   {table.state}
@@ -100,6 +108,14 @@ export function TableLobby({
             </div>
 
             <div className="flex gap-2">
+              {isFinished && (
+                <button
+                  onClick={() => onSelect(table.tableId)}
+                  className="flex-1 rounded-lg border border-border py-2 text-sm font-medium text-text-muted transition-colors hover:border-gold-primary/60 hover:text-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary"
+                >
+                  View
+                </button>
+              )}
               {isWaiting && isAlreadyIn && (
                 <button
                   onClick={() => onSelect(table.tableId)}

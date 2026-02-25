@@ -1,6 +1,6 @@
-# Lock Games — On-Chain Casino Powered by MagicBlock
+# Lock Games — Top Chinese New Year Games: Light, Social, Fun — Powered by MagicBlock
 
-**Three fully on-chain casino games on Solana, built with MagicBlock Ephemeral Rollups and Ephemeral VRF for real-time, verifiably fair gameplay.**
+**Three fully on-chain Chinese New Year games on Solana — light, social, fun — built with MagicBlock Ephemeral Rollups and Ephemeral VRF for real-time, verifiably fair gameplay. Social layer powered by Tapestry.**
 
 Live on Devnet | [GitHub](https://github.com/0xNike/lockgames)
 
@@ -8,11 +8,49 @@ Live on Devnet | [GitHub](https://github.com/0xNike/lockgames)
 
 ## What is Lock Games?
 
-Lock Games is a multiplayer on-chain casino with three games — **In-Between**, **Baccarat**, and **TOTO Lottery** — all deployed as Anchor programs on Solana devnet. Every card dealt, every lottery number drawn, and every bet resolved happens on-chain with provably fair randomness from MagicBlock's Ephemeral VRF.
+Lock Games is a multiplayer on-chain experience with three Top Chinese New Year games — light, social, fun — **In-Between**, **Baccarat**, and **TOTO Lottery** — all deployed as Anchor programs on Solana devnet. Every card dealt, every lottery number drawn, and every bet resolved happens on-chain with provably fair randomness from MagicBlock's Ephemeral VRF.
 
 The multiplayer card games (In-Between and Baccarat) run entirely on **MagicBlock Ephemeral Rollups** during active gameplay, giving players sub-second transaction speeds without leaving the Solana ecosystem. When a game ends, state is committed back to the base layer for permanent settlement.
 
 Players stake **$LOCK** (a Token-2022 token) to earn credits, then use those credits across all three games. No SOL required to play — the faucet covers gas fees.
+
+The entire social layer — player profiles, game comments, lobby chat, and likes — is powered by **[Tapestry](https://usetapestry.dev)**, giving players identity and community features without any custom backend.
+
+---
+
+## How We Use Tapestry
+
+[Tapestry](https://usetapestry.dev) provides the social infrastructure for Lock Games. Instead of building a custom profiles/comments backend, we use Tapestry's SocialFi API to handle all player identity and community features.
+
+### Profiles
+
+Every player creates a Tapestry profile linked to their Solana wallet. The `findOrCreate` API ties a wallet address to a username and optional bio within the `lockgames` namespace. Profiles are fetched client-side via the `useProfile` hook and displayed throughout the UI — in game comments, lobby chat, and leaderboards.
+
+- **Create/edit profile** — Players set a username and bio on first connect; editable anytime via the profile modal
+- **Wallet-linked** — One Tapestry profile per wallet, looked up by on-chain address
+
+### Game Comments & Likes
+
+Each game page (In-Between, Baccarat) has a community comments section backed by Tapestry content nodes. When a player visits a game page, a Tapestry content node is created (or found) for that page. Players can then:
+
+- **Post comments** on game pages (rate-limited to 3 per hour per player)
+- **Like/unlike** game pages and individual comments
+- Comment and like counts are displayed in real time
+
+### Lobby Chat
+
+Each game lobby has a real-time chat powered by Tapestry comments on a lobby-specific content node. The chat polls for new messages every 5 seconds and auto-scrolls to the latest, giving players a place to coordinate before joining a table.
+
+### Integration Architecture
+
+All Tapestry calls are proxied through Next.js API routes (`/api/tapestry/*`) to keep the API key server-side:
+
+| Route | Tapestry Feature |
+|-------|-----------------|
+| `/api/tapestry/profile` | Profile find/create/update (via SocialFi SDK) |
+| `/api/tapestry/content` | Content node findOrCreate (cached in-memory to reduce quota usage) |
+| `/api/tapestry/comments` | Comment CRUD (rate-limited: 3/hour/player) |
+| `/api/tapestry/likes` | Like/unlike on content nodes and comments |
 
 ---
 
@@ -81,21 +119,21 @@ Faucet → Mint $LOCK → Stake (1-72 hours) → Earn Credits → Play Games →
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    Next.js Frontend                      │
-│  Lobby · In-Between · Baccarat · Lottery · Staking      │
-├──────────┬────────────────────────────┬─────────────────┤
-│ Solana   │   MagicBlock ER Validator  │   Supabase      │
-│ Devnet   │   (gameplay transactions)  │   (credits DB)  │
-├──────────┴────────────────────────────┴─────────────────┤
-│              4 Anchor Programs (Rust)                    │
-│  in_between · baccarat · lottery · staking              │
-├─────────────────────────────────────────────────────────┤
-│          MagicBlock Ephemeral VRF + ER SDK              │
-└─────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│                      Next.js Frontend                        │
+│  Lobby · In-Between · Baccarat · Lottery · Staking           │
+├──────────┬──────────────────────┬───────────┬────────────────┤
+│ Solana   │  MagicBlock ER       │ Supabase  │  Tapestry      │
+│ Devnet   │  (gameplay txns)     │ (credits) │  (social)      │
+├──────────┴──────────────────────┴───────────┴────────────────┤
+│                 4 Anchor Programs (Rust)                      │
+│  in_between · baccarat · lottery · staking                   │
+├──────────────────────────────────────────────────────────────┤
+│            MagicBlock Ephemeral VRF + ER SDK                 │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-**Stack**: Anchor 0.32 · Next.js 16 (App Router) · TypeScript · Tailwind CSS · Supabase · Framer Motion
+**Stack**: Anchor 0.32 · Next.js 16 (App Router) · TypeScript · Tailwind CSS · Supabase · Tapestry · Framer Motion
 
 ---
 
@@ -132,7 +170,9 @@ web/
       api/credits/              — Credit balance, stake, settle APIs
       api/faucet/               — Gasless $LOCK faucet
       api/cron/                 — Lottery draw keeper
-    hooks/                      — Game state machines (useInBetween, useBaccarat, etc.)
+      api/tapestry/             — Tapestry proxy (profile, comments, likes, content)
+    components/shared/          — GameComments, LobbyChat (Tapestry-backed)
+    hooks/                      — Game state machines (useInBetween, useBaccarat, useProfile, etc.)
     idl/                        — IDL JSON + Borsh parsers
     constants/                  — Program IDs, ER endpoints, VRF queues
 ```
@@ -169,6 +209,7 @@ pnpm dev
 | `NEXT_PUBLIC_IN_BETWEEN_PROGRAM_ID` | In-Between program ID |
 | `NEXT_PUBLIC_LOTTERY_PROGRAM_ID` | Lottery program ID |
 | `NEXT_PUBLIC_BACCARAT_PROGRAM_ID` | Baccarat program ID |
+| `TAPESTRY_API_KEY` | Tapestry SocialFi API key |
 | `CRON_SECRET` | Auth secret for lottery cron |
 | `LOTTERY_CRON_PAYER_SECRET` | Keypair JSON for lottery draw transactions |
 
@@ -176,12 +217,13 @@ pnpm dev
 
 ## How It All Fits Together
 
-1. **Onboard**: Connect wallet → hit the faucet for free $LOCK → stake to earn credits
-2. **Play**: Join a game table (In-Between / Baccarat) or buy lottery tickets with credits
-3. **Game runs on ER**: Host delegates table state to MagicBlock ER. All gameplay is sub-second on the ER validator. VRF provides verifiable randomness for every card and draw.
-4. **Settle**: Game ends → state undelegates back to Solana base layer → settlement API reads on-chain results → credits adjusted
-5. **Cash out**: Unstake $LOCK after the lock period expires
+1. **Onboard**: Connect wallet → create a Tapestry profile → hit the faucet for free $LOCK → stake to earn credits
+2. **Socialize**: Chat in the lobby, comment on game pages, like posts — all stored on Tapestry
+3. **Play**: Join a game table (In-Between / Baccarat) or buy lottery tickets with credits
+4. **Game runs on ER**: Host delegates table state to MagicBlock ER. All gameplay is sub-second on the ER validator. VRF provides verifiable randomness for every card and draw.
+5. **Settle**: Game ends → state undelegates back to Solana base layer → settlement API reads on-chain results → credits adjusted
+6. **Cash out**: Unstake $LOCK after the lock period expires
 
 ---
 
-Built by [@0xHao_](https://x.com/0xHao_) · Powered by [MagicBlock](https://magicblock.gg)
+Built by [@0xHao_](https://x.com/0xHao_) · Powered by [MagicBlock](https://magicblock.gg) · Social by [Tapestry](https://usetapestry.dev)

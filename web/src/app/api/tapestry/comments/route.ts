@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { tapestry, TAPESTRY_API_KEY } from "@/lib/tapestry";
+import { TAPESTRY_API_KEY } from "@/lib/tapestry";
+
+const API = "https://api.usetapestry.dev/api/v1";
+
+/* ── Rate limit: 3 comments per profile per hour ── */
+const MAX_COMMENTS_PER_HOUR = 3;
+const WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
 /**
  * GET /api/tapestry/comments?contentId=<id>&page=1&pageSize=20&requestingProfileId=<optional>
- * List comments for a content node (game page).
  */
 export async function GET(req: NextRequest) {
   const contentId = req.nextUrl.searchParams.get("contentId");
@@ -17,24 +24,28 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("requestingProfileId") || undefined;
 
   try {
-    const data = await tapestry.comments.commentsList({
+    const params = new URLSearchParams({
       apiKey: TAPESTRY_API_KEY,
       contentId,
       page,
       pageSize,
-      requestingProfileId,
     });
+    if (requestingProfileId) params.set("requestingProfileId", requestingProfileId);
+
+    const res = await fetch(`${API}/comments?${params}`);
+    const data = await res.json();
+    if (!res.ok) {
+      return NextResponse.json({ error: data.error || "Tapestry error" }, { status: res.status });
+    }
     return NextResponse.json(data);
   } catch (e: unknown) {
-    const message =
-      e instanceof Error ? e.message : "Failed to fetch comments";
+    const message = e instanceof Error ? e.message : "Failed to fetch comments";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 /**
  * POST /api/tapestry/comments
- * Create a comment on a content node.
  * Body: { contentId, profileId, text }
  */
 export async function POST(req: NextRequest) {
@@ -49,19 +60,44 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const comment = await tapestry.comments.commentsCreate(
-      { apiKey: TAPESTRY_API_KEY },
-      {
+    // Rate limit check
+    const now = Date.now();
+    const entry = rateLimitMap.get(profileId);
+    if (entry && now < entry.resetAt) {
+      if (entry.count >= MAX_COMMENTS_PER_HOUR) {
+        const retryAfterSeconds = Math.ceil((entry.resetAt - now) / 1000);
+        return NextResponse.json(
+          { error: "Rate limit exceeded", retryAfterSeconds },
+          { status: 429 }
+        );
+      }
+    }
+
+    const res = await fetch(`${API}/comments?apiKey=${TAPESTRY_API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         contentId: contentId || undefined,
         profileId,
         text,
-      }
-    );
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return NextResponse.json({ error: data.error || "Tapestry error" }, { status: res.status });
+    }
 
-    return NextResponse.json(comment);
+    // Increment rate limit counter on success
+    const current = rateLimitMap.get(profileId);
+    if (current && now < current.resetAt) {
+      current.count += 1;
+    } else {
+      rateLimitMap.set(profileId, { count: 1, resetAt: now + WINDOW_MS });
+    }
+
+    return NextResponse.json(data);
   } catch (e: unknown) {
-    const message =
-      e instanceof Error ? e.message : "Failed to create comment";
+    const message = e instanceof Error ? e.message : "Failed to create comment";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
