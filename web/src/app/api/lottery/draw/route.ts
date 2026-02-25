@@ -18,9 +18,16 @@ const CRON_SECRET = process.env.CRON_SECRET;
  * Body: { drawId?: number } — if omitted, finds the next eligible draw
  */
 export async function POST(request: Request) {
-  // Auth
+  // Auth — accepts header or query param (redirects can strip headers)
   const authHeader = request.headers.get("authorization");
-  if (CRON_SECRET && authHeader !== `Bearer ${CRON_SECRET}`) {
+  const { searchParams } = new URL(request.url);
+  const querySecret = searchParams.get("secret");
+
+  if (
+    CRON_SECRET &&
+    authHeader !== `Bearer ${CRON_SECRET}` &&
+    querySecret !== CRON_SECRET
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -12,7 +12,14 @@ const CRON_SECRET =
  */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization");
-  if (!CRON_SECRET || authHeader !== `Bearer ${CRON_SECRET}`) {
+  const { searchParams } = new URL(request.url);
+  const querySecret = searchParams.get("secret");
+
+  const isAuthed =
+    CRON_SECRET &&
+    (authHeader === `Bearer ${CRON_SECRET}` || querySecret === CRON_SECRET);
+
+  if (!isAuthed) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
