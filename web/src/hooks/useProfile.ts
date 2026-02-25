@@ -89,5 +89,26 @@ export function useProfile() {
     [publicKey]
   );
 
-  return { profile, loading, createProfile, refetch: fetchProfile };
+  const updateProfile = useCallback(
+    async (updates: { username?: string; bio?: string }) => {
+      if (!profile) throw new Error("No profile to update");
+
+      const res = await fetch("/api/tapestry/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profileId: profile.id, ...updates }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Unknown error" }));
+        throw new Error(err.error || "Failed to update profile");
+      }
+
+      notifyProfileChanged();
+      return res.json();
+    },
+    [profile]
+  );
+
+  return { profile, loading, createProfile, updateProfile, refetch: fetchProfile };
 }

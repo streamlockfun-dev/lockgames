@@ -17,7 +17,8 @@ export function WalletButton() {
   const [showMenu, setShowMenu] = useState(false);
   const [showProfileSetup, setShowProfileSetup] = useState(false);
   const { credits } = useCredits();
-  const { profile, loading: profileLoading, createProfile } = useProfile();
+  const { profile, loading: profileLoading, createProfile, updateProfile } = useProfile();
+  const [editMode, setEditMode] = useState(false);
 
   // Show profile setup prompt when wallet is connected but no profile exists
   const [hasPrompted, setHasPrompted] = useState(false);
@@ -123,16 +124,29 @@ export function WalletButton() {
               onClick={() => setShowMenu(false)}
             />
             <div role="menu" aria-label="Wallet options" className="absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-border bg-bg-card p-2 shadow-lg">
-              {!profile && (
+              {!profile ? (
                 <button
                   role="menuitem"
                   onClick={() => {
                     setShowProfileSetup(true);
+                    setEditMode(false);
                     setShowMenu(false);
                   }}
                   className="w-full rounded-md px-3 py-2 text-left text-sm text-gold-primary transition-colors hover:bg-bg-surface focus-visible:ring-2 focus-visible:ring-gold-primary"
                 >
                   Set Up Profile
+                </button>
+              ) : (
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setShowProfileSetup(true);
+                    setEditMode(true);
+                    setShowMenu(false);
+                  }}
+                  className="w-full rounded-md px-3 py-2 text-left text-sm text-text-primary transition-colors hover:bg-bg-surface focus-visible:ring-2 focus-visible:ring-gold-primary"
+                >
+                  Edit Profile
                 </button>
               )}
               <button
@@ -162,8 +176,13 @@ export function WalletButton() {
 
       {showProfileSetup && (
         <ProfileSetup
-          onSubmit={createProfile}
+          onSubmit={
+            editMode
+              ? (username, bio) => updateProfile({ username, bio })
+              : createProfile
+          }
           onClose={() => setShowProfileSetup(false)}
+          existingProfile={editMode ? profile : null}
         />
       )}
     </>

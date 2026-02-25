@@ -4,13 +4,16 @@ import { useState } from "react";
 import type { TapestryProfile } from "@/hooks/useProfile";
 
 interface ProfileSetupProps {
-  onSubmit: (username: string, bio?: string) => Promise<void>;
+  onSubmit: (username: string, bio?: string) => Promise<unknown>;
   onClose: () => void;
+  /** If provided, pre-fills the form for editing */
+  existingProfile?: TapestryProfile | null;
 }
 
-export function ProfileSetup({ onSubmit, onClose }: ProfileSetupProps) {
-  const [username, setUsername] = useState("");
-  const [bio, setBio] = useState("");
+export function ProfileSetup({ onSubmit, onClose, existingProfile }: ProfileSetupProps) {
+  const isEdit = !!existingProfile;
+  const [username, setUsername] = useState(existingProfile?.username ?? "");
+  const [bio, setBio] = useState(existingProfile?.bio ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,7 +22,6 @@ export function ProfileSetup({ onSubmit, onClose }: ProfileSetupProps) {
     const trimmed = username.trim();
     if (!trimmed) return;
 
-    // Basic validation
     if (trimmed.length < 3) {
       setError("Username must be at least 3 characters");
       return;
@@ -39,7 +41,9 @@ export function ProfileSetup({ onSubmit, onClose }: ProfileSetupProps) {
       await onSubmit(trimmed, bio.trim() || undefined);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create profile");
+      setError(
+        err instanceof Error ? err.message : `Failed to ${isEdit ? "update" : "create"} profile`
+      );
     } finally {
       setSubmitting(false);
     }
@@ -49,10 +53,12 @@ export function ProfileSetup({ onSubmit, onClose }: ProfileSetupProps) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-bg-card p-6 shadow-2xl">
         <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
-          Set Up Your Profile
+          {isEdit ? "Edit Profile" : "Set Up Your Profile"}
         </h2>
         <p className="mt-1 text-sm text-text-muted">
-          Choose a username to appear in games and comments.
+          {isEdit
+            ? "Update your username or bio."
+            : "Choose a username to appear in games and comments."}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
@@ -94,9 +100,7 @@ export function ProfileSetup({ onSubmit, onClose }: ProfileSetupProps) {
             />
           </div>
 
-          {error && (
-            <p className="text-xs text-red-light">{error}</p>
-          )}
+          {error && <p className="text-xs text-red-light">{error}</p>}
 
           <div className="flex gap-2 pt-1">
             <button
@@ -104,30 +108,24 @@ export function ProfileSetup({ onSubmit, onClose }: ProfileSetupProps) {
               onClick={onClose}
               className="flex-1 rounded-lg border border-border px-3 py-2 text-sm text-text-muted transition-colors hover:bg-bg-surface"
             >
-              Skip
+              {isEdit ? "Cancel" : "Skip"}
             </button>
             <button
               type="submit"
               disabled={submitting || !username.trim()}
               className="flex-1 rounded-lg bg-gold-primary px-3 py-2 text-sm font-semibold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50"
             >
-              {submitting ? "Creating..." : "Create Profile"}
+              {submitting
+                ? isEdit
+                  ? "Saving..."
+                  : "Creating..."
+                : isEdit
+                  ? "Save"
+                  : "Create Profile"}
             </button>
           </div>
         </form>
       </div>
     </div>
-  );
-}
-
-interface ProfileBadgeProps {
-  profile: TapestryProfile;
-}
-
-export function ProfileBadge({ profile }: ProfileBadgeProps) {
-  return (
-    <span className="text-gold-primary font-medium">
-      {profile.username}
-    </span>
   );
 }

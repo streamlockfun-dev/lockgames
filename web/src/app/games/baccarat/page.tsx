@@ -26,6 +26,7 @@ import {
 import { formatCredits } from "@/lib/solana";
 import toast from "react-hot-toast";
 import { GameComments } from "@/components/shared/GameComments";
+import { LobbyChat } from "@/components/shared/LobbyChat";
 
 type SortOption = "latest" | "highest-buyin" | "lowest-buyin" | "most-players";
 
@@ -682,9 +683,13 @@ function BaccaratContent() {
           </div>
         )}
 
-        {/* Community Comments & Likes */}
-        <div className="mx-auto mt-8 max-w-5xl">
-          <GameComments contentId="game:baccarat" />
+        {/* Lobby Chat or Table Comments */}
+        <div className="mt-8">
+          {view === "table" && activeTableId !== null ? (
+            <GameComments contentId={`table:baccarat:${activeTableId}`} />
+          ) : (
+            <LobbyChat contentId="lobby:baccarat" />
+          )}
         </div>
       </main>
 

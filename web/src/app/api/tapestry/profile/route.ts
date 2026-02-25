@@ -58,3 +58,36 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+/**
+ * PUT /api/tapestry/profile
+ * Update an existing profile.
+ * Body: { profileId, username?, bio? }
+ */
+export async function PUT(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { profileId, username, bio } = body;
+
+    if (!profileId) {
+      return NextResponse.json(
+        { error: "profileId required" },
+        { status: 400 }
+      );
+    }
+
+    const result = await tapestry.profiles.profilesUpdate(
+      { id: profileId, apiKey: TAPESTRY_API_KEY },
+      {
+        username: username || undefined,
+        bio: bio ?? undefined,
+      }
+    );
+
+    return NextResponse.json(result);
+  } catch (e: unknown) {
+    const message =
+      e instanceof Error ? e.message : "Failed to update profile";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

@@ -24,6 +24,7 @@ import { getSolscanTxUrl } from "@/lib/solana";
 import { CLUSTER } from "@/constants";
 import toast from "react-hot-toast";
 import { GameComments } from "@/components/shared/GameComments";
+import { LobbyChat } from "@/components/shared/LobbyChat";
 
 type SortOption = "latest" | "highest-pot" | "lowest-buyin" | "highest-buyin" | "most-players";
 
@@ -751,9 +752,13 @@ function InBetweenContent() {
           </div>
         )}
 
-        {/* Community Comments & Likes */}
-        <div className="mx-auto mt-8 max-w-5xl">
-          <GameComments contentId="game:in-between" />
+        {/* Lobby Chat or Table Comments */}
+        <div className="mt-8">
+          {view === "table" && activeTableId !== null ? (
+            <GameComments contentId={`table:in-between:${activeTableId}`} />
+          ) : (
+            <LobbyChat contentId="lobby:in-between" />
+          )}
         </div>
       </main>
 

@@ -21,7 +21,7 @@ import {
   LOTTERY_TICKET_PRICE,
 } from "@/constants";
 import { formatCredits } from "@/lib/solana";
-import { GameComments } from "@/components/shared/GameComments";
+import { LobbyChat } from "@/components/shared/LobbyChat";
 
 export default function LotteryPage() {
   const { connected } = useWallet();
@@ -483,9 +483,9 @@ export default function LotteryPage() {
           </div>
         )}
 
-        {/* Community Comments & Likes */}
+        {/* Lobby Chat */}
         <div className="mt-8">
-          <GameComments contentId="game:lottery" />
+          <LobbyChat contentId="lobby:lottery" />
         </div>
       </main>
 
