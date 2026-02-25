@@ -173,7 +173,7 @@ function InBetweenContent() {
               </button>
             )}
             <span className="text-2xl">{"\u{1F0CF}"}</span>
-            <h1 className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-text-primary">
+            <h1 className="font-[var(--font-space-grotesk)] text-xl font-bold text-text-primary">
               In-Between
             </h1>
           </div>
@@ -195,7 +195,7 @@ function InBetweenContent() {
         {view === "lobby" && (
           <div className="space-y-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+              <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
                 {showArchived ? "Archived Tables" : "Open Tables"}
               </h2>
               <div className="flex items-center gap-3">

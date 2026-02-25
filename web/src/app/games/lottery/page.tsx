@@ -147,7 +147,7 @@ export default function LotteryPage() {
               &larr;
             </Link>
             <span className="text-2xl">{"\u{1F3B1}"}</span>
-            <h1 className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-text-primary">
+            <h1 className="font-[var(--font-space-grotesk)] text-xl font-bold text-text-primary">
               TOTO Lottery
             </h1>
           </div>
@@ -247,7 +247,7 @@ export default function LotteryPage() {
         {isOpen && !drawTimestampPassed && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
             <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="font-[var(--font-noto-serif-sc)] text-base font-bold text-text-primary sm:text-lg">
+              <h2 className="font-[var(--font-space-grotesk)] text-base font-bold text-text-primary sm:text-lg">
                 Pick {LOTTERY_NUMBERS_COUNT} numbers (1–{LOTTERY_MAX_NUMBER})
               </h2>
               <span className="text-xs text-text-muted sm:text-sm">
@@ -384,7 +384,7 @@ export default function LotteryPage() {
         {/* Last Draw Results */}
         {previousDraw && previousDraw.winningNumbers && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
-            <h2 className="mb-4 font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+            <h2 className="mb-4 font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
               Last Draw Results (Draw #{previousDraw.drawId.toString()})
             </h2>
 
@@ -443,7 +443,7 @@ export default function LotteryPage() {
         {myTickets.length > 0 && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+              <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
                 Your Tickets
                 <span className="ml-2 text-sm font-normal text-text-muted">
                   ({currentDrawTickets.length})
@@ -521,7 +521,7 @@ export default function LotteryPage() {
         {/* Draw History */}
         {previousDrawsList.length > 0 && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
-            <h2 className="mb-4 font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+            <h2 className="mb-4 font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
               Draw History
             </h2>
             <DrawHistory draws={previousDrawsList} />

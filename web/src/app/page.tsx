@@ -26,7 +26,7 @@ const GAME_CONFIG = [
     accentColor: "gold" as const,
   },
   {
-    title: "Baccarat CNY",
+    title: "Baccarat",
     description:
       "Place your bet, draw or stand, and beat the dealer. Closest to 9 wins. Up to 7 players per table.",
     href: "/games/baccarat",
@@ -90,7 +90,7 @@ export default function LobbyPage() {
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
           <Link href="/" className="flex items-center gap-3 transition-opacity hover:opacity-80">
             <span className="text-2xl">🎰</span>
-            <h1 className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-gold-primary">
+            <h1 className="font-[var(--font-space-grotesk)] text-xl font-bold text-gold-primary">
               Lock Games
             </h1>
           </Link>
@@ -109,12 +109,12 @@ export default function LobbyPage() {
       {/* Hero */}
       <section className="border-b border-border bg-gradient-to-b from-bg-card to-bg-dark">
         <div className="mx-auto max-w-5xl px-4 py-8 text-center sm:py-12">
-          <h2 className="font-[var(--font-noto-serif-sc)] text-2xl font-bold text-text-primary sm:text-4xl">
-            Top CNY Games
+          <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold text-text-primary sm:text-4xl">
+            Lock. Play. Earn.
           </h2>
           <p className="mx-auto mt-2 max-w-lg text-sm text-text-muted sm:mt-3 sm:text-base">
-            Provably fair games on Solana. Every card draw, every lottery number
-            — verified on-chain with MagicBlock VRF. Stake $LOCK to earn credits, then play.
+            Stake $LOCK to prove your conviction. The longer you lock, the more you earn.
+            Every card draw, every lottery number — provably fair on Solana via MagicBlock VRF.
           </p>
         </div>
       </section>
@@ -132,10 +132,10 @@ export default function LobbyPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-text-primary sm:text-base">
-                  New here? Get $LOCK → Stake → Earn credits to play any game.
+                  New here? Get $LOCK → Lock it up → Earn credits → Play.
                 </p>
                 <p className="mt-0.5 text-xs text-text-muted">
-                  Mint free $LOCK from the devnet faucet, then stake to earn credits.
+                  Diamond hands get rewarded. Lock longer, earn more. Mint free $LOCK from the faucet.
                 </p>
               </div>
             </div>

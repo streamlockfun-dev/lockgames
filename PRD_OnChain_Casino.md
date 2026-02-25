@@ -3,19 +3,19 @@
 **Stack:** Next.js 14 (App Router) · TypeScript · Tailwind CSS · Anchor · MagicBlock ER / PER / VRF  
 **Network:** Solana Mainnet (Devnet for development)  
 **Currency:** SOL (native)  
-**Theme:** CNY Red & Gold festive
+**Theme:** Dark protocol aesthetic — red & gold accents
 
 ---
 
 ## 1. Product Overview
 
-A unified on-chain casino web application housing three games under one lobby. All game logic lives in Solana smart contracts (Anchor programs). MagicBlock primitives handle speed, privacy, and randomness. The frontend is a Next.js 14 App Router application styled with Tailwind CSS in a CNY festive palette (deep reds, gold accents, dark backgrounds). Players connect via Solana Wallet Adapter (any wallet).
+A unified on-chain casino web application housing three games under one lobby. All game logic lives in Solana smart contracts (Anchor programs). MagicBlock primitives handle speed, privacy, and randomness. The frontend is a Next.js 14 App Router application styled with Tailwind CSS in a dark protocol palette (deep reds, gold accents, dark backgrounds). Players connect via Solana Wallet Adapter (any wallet).
 
 ### 1.1 Design System
 
 ```
 Colors:
-  --red-primary:    #C0392B   (deep CNY red)
+  --red-primary:    #C0392B   (deep red)
   --red-light:      #E74C3C
   --gold-primary:   #D4AF37   (classic gold)
   --gold-light:     #F1C40F
@@ -26,7 +26,7 @@ Colors:
   --text-muted:     #888888
   --border:         #2E2E2E
 
-Fonts: Inter (UI) + Noto Serif SC (accent/headers, for CNY feel)
+Fonts: Inter (UI) + Space Grotesk (display/headers, protocol feel)
 
 Card suits rendered with unicode: ♠ ♥ ♦ ♣
 Red suits (♥ ♦) use --gold-primary. Black suits (♠ ♣) use --text-primary.
@@ -38,7 +38,7 @@ Red suits (♥ ♦) use --gold-primary. Black suits (♠ ♣) use --text-primary
 /                         → Lobby (game selection)
 /games/in-between         → In-Between game
 /games/lottery            → Lottery
-/games/baccarat           → Baccarat CNY
+/games/baccarat           → Baccarat
 /api/...                  → Next.js API routes (keeper/cron triggers)
 ```
 
@@ -370,11 +370,11 @@ A Next.js API route `/api/cron/lottery-draw` calls `trigger_draw` when draw time
 
 ---
 
-## 4. Game 3: Baccarat CNY Social Variant
+## 4. Game 3: Baccarat Social Variant
 
 ### 4.1 Overview
 
-Multiplayer social baccarat. One player acts as Banker per round. Others bet on Player hand or Banker hand (or Tie). Standard baccarat rules apply (closest to 9 wins). Cards are hidden until reveal. Banker rotates based on outcome. Special bonuses for Natural 9 and Pairs. CNY festive theme makes this the flagship game.
+Multiplayer social baccarat. One player acts as Banker per round. Others bet on Player hand or Banker hand (or Tie). Standard baccarat rules apply (closest to 9 wins). Cards are hidden until reveal. Banker rotates based on outcome. Special bonuses for Natural 9 and Pairs. Dark protocol aesthetic makes this the flagship game.
 
 ### 4.2 MagicBlock Architecture
 
@@ -562,7 +562,7 @@ If Banker's collateral would be exceeded, new bets are rejected until the round 
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  🀇 BACCARAT — CNY Edition    Table #3      [Rules]         │
+│  🀇 BACCARAT                  Table #3      [Rules]         │
 ├─────────────────────────────────────────────────────────────┤
 │  Banker: @wallet...xyz    Win streak: 3    Max bet: 0.5 SOL │
 ├───────────────────────────┬─────────────────────────────────┤
@@ -589,7 +589,7 @@ If Banker's collateral would be exceeded, new bets are rejected until the round 
 
 #### Key UX Details
 
-- Cards are shown face-down (red CNY back design) during Dealing phase; face-up at Reveal
+- Cards are shown face-down (red back design) during Dealing phase; face-up at Reveal
 - Face-up reveal is animated: each card flips with a 3D CSS transform, staggered 200ms apart
 - Score appears after all cards are revealed, with a "Natural!" burst animation if applicable
 - Banker seat is visually distinct — gold border, crown emoji, displayed prominently
@@ -741,7 +741,7 @@ Build in this sequence — each game builds on the patterns of the previous.
 - [ ] Shared components: WalletButton, PlayingCard, PotDisplay, TransactionToast, GameCard
 - [ ] Lobby page (`/`) with static game cards
 - [ ] MagicBlock SDK wrappers (`lib/magicblock.ts`)
-- [ ] CNY theme design system in `tailwind.config.ts`
+- [ ] Protocol theme design system in `tailwind.config.ts`
 
 ### Phase 2 — Lottery (Week 2–3)
 - [ ] `lottery` Anchor program: `buy_ticket`, `trigger_draw`, `callback_draw`, `claim_prize`

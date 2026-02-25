@@ -179,8 +179,8 @@ function BaccaratContent() {
               </button>
             )}
             <span className="text-2xl">{"\u{1F004}"}</span>
-            <h1 className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-text-primary">
-              Baccarat CNY
+            <h1 className="font-[var(--font-space-grotesk)] text-xl font-bold text-text-primary">
+              Baccarat
             </h1>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
@@ -201,7 +201,7 @@ function BaccaratContent() {
         {view === "lobby" && (
           <div className="space-y-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+              <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
                 {showArchived ? "Archived Tables" : "Baccarat Tables"}
               </h2>
               <div className="flex items-center gap-3">
@@ -709,7 +709,7 @@ function BaccaratContent() {
       <RulesModal
         open={rulesOpen}
         onClose={() => setRulesOpen(false)}
-        title="Baccarat CNY Rules"
+        title="Baccarat Rules"
       >
         <div className="space-y-4">
           <section>

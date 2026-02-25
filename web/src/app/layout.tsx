@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Noto_Serif_SC } from "next/font/google";
+import { Inter, Space_Grotesk } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import { WalletProvider } from "@/components/providers/WalletProvider";
 import "./globals.css";
@@ -9,16 +9,15 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
-const notoSerifSC = Noto_Serif_SC({
-  variable: "--font-noto-serif-sc",
-  weight: ["400", "700"],
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "Lock Games — Top CNY Games",
+  title: "Lock Games — Stake Your Conviction",
   description:
-    "Provably fair on-chain games on Solana. In-Between, Lottery, and Baccarat — powered by MagicBlock.",
+    "Conviction-locked on-chain games on Solana. Stake $LOCK, prove your diamond hands, and play In-Between, Lottery, and Baccarat — powered by MagicBlock.",
 };
 
 export default function RootLayout({
@@ -34,7 +33,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
       <body
-        className={`${inter.variable} ${notoSerifSC.variable} antialiased`}
+        className={`${inter.variable} ${spaceGrotesk.variable} antialiased`}
         suppressHydrationWarning
       >
         <a

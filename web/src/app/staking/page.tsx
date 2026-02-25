@@ -125,7 +125,7 @@ function StakingPageInner() {
             >
               &larr;
             </Link>
-            <h1 className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-text-primary">
+            <h1 className="font-[var(--font-space-grotesk)] text-xl font-bold text-text-primary">
               Stake $LOCK
             </h1>
           </div>
@@ -193,7 +193,7 @@ function StakingPageInner() {
         <div className="rounded-xl border border-border bg-bg-card p-6">
           <div className="flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-primary text-xs font-bold text-bg-dark">1</span>
-            <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+            <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
               Get $LOCK (Devnet Faucet)
             </h2>
           </div>
@@ -228,7 +228,7 @@ function StakingPageInner() {
         <div className="rounded-xl border border-border bg-bg-card p-6">
           <div className="flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-primary text-xs font-bold text-bg-dark">2</span>
-            <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+            <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
               Stake $LOCK
             </h2>
           </div>
@@ -331,7 +331,7 @@ function StakingPageInner() {
         {/* Active Stakes */}
         {connected && stakes.length > 0 && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
-            <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+            <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
               Active Stakes ({stakes.length})
             </h2>
             <div className="mt-4 space-y-3">
@@ -376,7 +376,7 @@ function StakingPageInner() {
 
         {/* How it works */}
         <div className="rounded-xl border border-border bg-bg-card p-6">
-          <h3 className="font-[var(--font-noto-serif-sc)] text-sm font-bold text-text-primary">
+          <h3 className="font-[var(--font-space-grotesk)] text-sm font-bold text-text-primary">
             How it works
           </h3>
           <ul className="mt-3 space-y-2 text-sm text-text-muted">
