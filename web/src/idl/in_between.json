@@ -4,7 +4,7 @@
     "name": "in_between",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "In-Between card game on Solana with MagicBlock VRF — $GAME token betting"
+    "description": "In-Between card game on Solana with MagicBlock VRF — credits betting"
   },
   "instructions": [
     {
@@ -87,7 +87,7 @@
     {
       "name": "close_table",
       "docs": [
-        "Close the table (reclaim rent). All settlement is off-chain via API."
+        "Close the table (reclaim rent). Requires all players to be settled first."
       ],
       "discriminator": [
         149,
@@ -874,6 +874,59 @@
       ]
     },
     {
+      "name": "settle_table",
+      "docs": [
+        "Mark a player as settled after game ends + undelegation.",
+        "Called on base layer per player — actual credit payout is via off-chain API."
+      ],
+      "discriminator": [
+        137,
+        147,
+        185,
+        185,
+        80,
+        61,
+        145,
+        115
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table.table_id",
+                "account": "Table"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "skip_turn",
       "docs": [
         "Skip turn — runs on ER (balance tracking)."
@@ -1272,6 +1325,21 @@
       "code": 6013,
       "name": "TurnNotResolved",
       "msg": "Turn has not been resolved yet"
+    },
+    {
+      "code": 6014,
+      "name": "NotAPlayer",
+      "msg": "Player is not a member of this table"
+    },
+    {
+      "code": 6015,
+      "name": "AlreadySettled",
+      "msg": "Player has already been settled"
+    },
+    {
+      "code": 6016,
+      "name": "NotAllSettled",
+      "msg": "Not all players have been settled yet"
     }
   ],
   "types": [

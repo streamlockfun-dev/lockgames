@@ -20,7 +20,7 @@ export const LOTTERY_PROGRAM_ID = new PublicKey(
 
 export const STAKING_PROGRAM_ID = new PublicKey(
   process.env.NEXT_PUBLIC_STAKING_PROGRAM_ID ||
-    "ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH"
+    "YZshQ49EcyisAsGJ5hWpqSW6q62LzvyybTrwcMN5WcC"
 );
 
 // $LOCK token mint (created by the staking program, Token-2022)
@@ -29,9 +29,6 @@ export const LOCK_MINT = new PublicKey(
   process.env.NEXT_PUBLIC_LOCK_MINT ||
     "11111111111111111111111111111111"
 );
-
-/** @deprecated Use LOCK_MINT instead */
-export const GAME_MINT = LOCK_MINT;
 
 // Token-2022 program
 export const TOKEN_2022_PROGRAM_ID = new PublicKey(
@@ -111,12 +108,10 @@ export const LOTTERY_CLAIM_WINDOW_SECONDS = 72 * 60 * 60; // 72 hours
 
 // In-Between constants (in credits)
 export const IN_BETWEEN_MAX_PLAYERS = 8;
-export const IN_BETWEEN_MIN_BUY_IN = 100_000_000; // 0.1 credits
+export const IN_BETWEEN_MIN_BUY_IN = 10_000_000_000; // 10 credits
 export const IN_BETWEEN_TURN_TIMEOUT_SECONDS = 60;
-export const IN_BETWEEN_SKIP_FEE = 10_000_000; // 0.01 credits
+export const IN_BETWEEN_SKIP_FEE = 100_000_000; // 0.1 credits
 
 // Display decimals for $LOCK token (9 decimals like SOL)
 export const LOCK_TOKEN_DECIMALS = 9;
 
-/** @deprecated Use LOCK_TOKEN_DECIMALS */
-export const GAME_TOKEN_DECIMALS = LOCK_TOKEN_DECIMALS;

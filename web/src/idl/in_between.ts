@@ -25,8 +25,8 @@ export enum TurnState {
 export interface Table {
   tableId: bigint;
   players: PublicKey[];
-  buyInAmount: bigint; // $GAME base units
-  pot: bigint; // $GAME base units
+  buyInAmount: bigint; // credits base units
+  pot: bigint; // credits base units
   currentTurnIndex: number;
   state: TableState;
   maxPlayers: number;
@@ -36,7 +36,8 @@ export interface Table {
   balances: bigint[];
   /** Whether each player has been settled after game ends */
   settled: boolean[];
-  createdAt: number; // unix timestamp (seconds) — client-side, not on-chain
+  /** Unix timestamp (seconds). 0 = unknown (not on-chain). Lobby enriches from Supabase when available. */
+  createdAt: number;
 }
 
 export interface Turn {
@@ -45,7 +46,7 @@ export interface Turn {
   cardOne: number; // 1–13
   cardTwo: number; // 1–13
   cardThree: number | null;
-  betAmount: bigint; // $GAME base units
+  betAmount: bigint; // credits base units
   state: TurnState;
   bump: number;
 }
@@ -192,7 +193,7 @@ export function parseTable(data: Buffer): Table {
     o += 1;
   }
 
-  return { tableId, players, buyInAmount, pot, currentTurnIndex, state, maxPlayers, bump, turnCount, balances, settled, createdAt: Math.floor(Date.now() / 1000) };
+  return { tableId, players, buyInAmount, pot, currentTurnIndex, state, maxPlayers, bump, turnCount, balances, settled, createdAt: 0 };
 }
 
 export function parseTurn(data: Buffer): Turn {
@@ -225,6 +226,14 @@ export function parseTurn(data: Buffer): Turn {
   const state = states[stateIdx] ?? TurnState.Resolved;
 
   const bump = data.readUInt8(o);
+  o += 1;
+
+  // Option<u8> pair_direction (1=up, 2=down) — only present in new account layout
+  if (o + 1 <= data.length) {
+    const hasPairDirection = data.readUInt8(o) === 1;
+    o += 1;
+    if (hasPairDirection) o += 1;
+  }
 
   return { tableId, player, cardOne, cardTwo, cardThree, betAmount, state, bump };
 }

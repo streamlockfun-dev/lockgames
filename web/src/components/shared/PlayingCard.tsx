@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { RANK_NAMES, SUIT_SYMBOLS, isRedSuit, type Suit } from "@/lib/cardUtils";
 
 interface PlayingCardProps {
@@ -27,14 +27,26 @@ export function PlayingCard({
   className = "",
 }: PlayingCardProps) {
   const [flipped, setFlipped] = useState(!animate);
+  const prevRankRef = useRef(rank);
+  const prevSuitRef = useRef(suit);
 
   useEffect(() => {
+    const cardChanged = prevRankRef.current !== rank || prevSuitRef.current !== suit;
+    prevRankRef.current = rank;
+    prevSuitRef.current = suit;
+
     if (animate && faceUp) {
+      if (cardChanged && flipped) {
+        // Card values changed while already face-up — replay the flip
+        setFlipped(false);
+        const timer = setTimeout(() => setFlipped(true), 300);
+        return () => clearTimeout(timer);
+      }
       const timer = setTimeout(() => setFlipped(true), 50);
       return () => clearTimeout(timer);
     }
     if (!faceUp) setFlipped(false);
-  }, [animate, faceUp]);
+  }, [animate, faceUp, rank, suit]);
 
   const suitSymbol = suit ? SUIT_SYMBOLS[suit] : "";
   const rankName = rank ? RANK_NAMES[rank] : "";

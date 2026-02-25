@@ -1,5 +1,5 @@
 import { Connection } from "@solana/web3.js";
-import { RPC_ENDPOINT, getErValidator, LOCK_TOKEN_DECIMALS, GAME_TOKEN_DECIMALS } from "@/constants";
+import { RPC_ENDPOINT, getErValidator, LOCK_TOKEN_DECIMALS } from "@/constants";
 
 // Base layer connection (Solana mainnet/devnet)
 let _baseConnection: Connection | null = null;
@@ -24,23 +24,15 @@ export function getErConnection(): Connection {
 }
 
 // Format credit base units to human-readable amount
-export function formatCredits(baseUnits: number | bigint, decimals = 2): string {
+export function formatCredits(baseUnits: number | bigint, decimals = 1): string {
   const divisor = 10 ** LOCK_TOKEN_DECIMALS;
   const value = Number(baseUnits) / divisor;
   return value.toFixed(decimals);
 }
 
-/** @deprecated Use formatCredits instead */
-export const formatGameTokens = formatCredits;
-
 // Format credits for display with label
-export function formatCreditsDisplay(baseUnits: number | bigint, decimals = 2): string {
+export function formatCreditsDisplay(baseUnits: number | bigint, decimals = 1): string {
   return `${formatCredits(baseUnits, decimals)} credits`;
-}
-
-/** @deprecated Use formatCreditsDisplay instead */
-export function formatGameDisplay(baseUnits: number | bigint, decimals = 2): string {
-  return formatCreditsDisplay(baseUnits, decimals);
 }
 
 // Truncate a public key for display: "Ab12...Yz89"
@@ -61,6 +53,7 @@ export function getSolscanTxUrl(
 
 // Format a unix timestamp as relative time (e.g. "2m ago", "1h ago")
 export function timeAgo(unixSeconds: number): string {
+  if (!unixSeconds || unixSeconds <= 0) return "—";
   const diff = Math.floor(Date.now() / 1000) - unixSeconds;
   if (diff < 60) return "just now";
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;

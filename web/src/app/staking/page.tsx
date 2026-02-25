@@ -189,11 +189,49 @@ function StakingPageInner() {
           </div>
         </div>
 
-        {/* Stake Card */}
+        {/* Step 1: Faucet (Devnet) */}
         <div className="rounded-xl border border-border bg-bg-card p-6">
-          <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
-            Stake $LOCK
-          </h2>
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-primary text-xs font-bold text-bg-dark">1</span>
+            <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+              Get $LOCK (Devnet Faucet)
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-text-muted">
+            Mint up to 1,000 $LOCK per transaction (devnet only).
+          </p>
+          <div className="mt-4 flex gap-3">
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="100"
+              value={faucetInput}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (/^\d*\.?\d*$/.test(v)) setFaucetInput(v);
+              }}
+              disabled={!connected || loading}
+              className="w-full rounded-lg bg-bg-surface px-4 py-2.5 font-mono text-sm text-text-primary placeholder-text-muted outline-none disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={handleFaucet}
+              disabled={!canFaucet}
+              className="shrink-0 rounded-lg bg-gold-primary px-4 py-2.5 text-sm font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50"
+            >
+              {fauceting ? "Minting..." : "Mint $LOCK"}
+            </button>
+          </div>
+        </div>
+
+        {/* Step 2: Stake Card */}
+        <div className="rounded-xl border border-border bg-bg-card p-6">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-primary text-xs font-bold text-bg-dark">2</span>
+            <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+              Stake $LOCK
+            </h2>
+          </div>
 
           <div className="mt-6 space-y-4">
             {/* Amount */}
@@ -335,38 +373,6 @@ function StakingPageInner() {
             </div>
           </div>
         )}
-
-        {/* Faucet (Devnet) */}
-        <div className="rounded-xl border border-border bg-bg-card p-6">
-          <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
-            Devnet Faucet
-          </h2>
-          <p className="mt-1 text-xs text-text-muted">
-            Mint up to 1,000 $LOCK per transaction (devnet only).
-          </p>
-          <div className="mt-4 flex gap-3">
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="100"
-              value={faucetInput}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (/^\d*\.?\d*$/.test(v)) setFaucetInput(v);
-              }}
-              disabled={!connected || loading}
-              className="w-full rounded-lg bg-bg-surface px-4 py-2.5 font-mono text-sm text-text-primary placeholder-text-muted outline-none disabled:opacity-50"
-            />
-            <button
-              type="button"
-              onClick={handleFaucet}
-              disabled={!canFaucet}
-              className="shrink-0 rounded-lg bg-gold-primary px-4 py-2.5 text-sm font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50"
-            >
-              {fauceting ? "Minting..." : "Mint $LOCK"}
-            </button>
-          </div>
-        </div>
 
         {/* How it works */}
         <div className="rounded-xl border border-border bg-bg-card p-6">

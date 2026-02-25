@@ -28,6 +28,7 @@ import {
 } from "@/idl/staking";
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { notifyCreditsChanged } from "@/hooks/useCredits";
 
 // ---------------------------------------------------------------------------
 // IDL discriminators (from staking.json)
@@ -309,11 +310,14 @@ export function useStaking() {
         );
 
         // Data: disc + amount(u64) + lock_hours(u32) + _stake_id(u64)
-        const data = Buffer.alloc(8 + 8 + 4 + 8);
-        DISC_STAKE_LOCK.copy(data, 0);
-        data.writeBigUInt64LE(BigInt.asUintN(64, amount), 8);
-        data.writeUInt32LE(lockHours, 16);
-        data.writeBigUInt64LE(BigInt.asUintN(64, stakeId), 20);
+        const hoursBuf = Buffer.alloc(4);
+        hoursBuf.writeUInt32LE(lockHours);
+        const data = Buffer.concat([
+          DISC_STAKE_LOCK,
+          u64ToLeBytes(amount),
+          hoursBuf,
+          u64ToLeBytes(stakeId),
+        ]);
 
         const ix = new TransactionInstruction({
           programId: STAKING_PROGRAM_ID,
@@ -345,6 +349,7 @@ export function useStaking() {
               depositTx: sig,
             }),
           });
+          notifyCreditsChanged();
         } catch (creditErr) {
           console.error("Failed to credit Supabase (stake still recorded on-chain):", creditErr);
         }
@@ -434,6 +439,7 @@ export function useStaking() {
               withdrawTx: sig,
             }),
           });
+          notifyCreditsChanged();
         } catch (creditErr) {
           console.error("Failed to debit Supabase (unstake still recorded on-chain):", creditErr);
         }

@@ -5,6 +5,7 @@ import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { useEffect, useState } from "react";
 import { truncatePubkey } from "@/lib/solana";
+import { useCredits } from "@/hooks/useCredits";
 
 export function WalletButton() {
   const { publicKey, disconnect, connected } = useWallet();
@@ -12,6 +13,15 @@ export function WalletButton() {
   const { connection } = useConnection();
   const [balance, setBalance] = useState<number | null>(null);
   const [showMenu, setShowMenu] = useState(false);
+  const { credits } = useCredits();
+
+  const creditsDisplay =
+    credits !== null
+      ? credits.toLocaleString(undefined, {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 1,
+        })
+      : null;
 
   useEffect(() => {
     if (!publicKey) {
@@ -61,6 +71,14 @@ export function WalletButton() {
         aria-haspopup="true"
         className="flex items-center gap-1.5 rounded-lg border border-border bg-bg-card px-2 py-1.5 text-xs transition-colors hover:border-gold-primary focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark sm:gap-2 sm:px-3 sm:py-2 sm:text-sm"
       >
+        {creditsDisplay !== null && (
+          <>
+            <span className="text-text-primary">
+              {creditsDisplay} <span className="text-text-muted">cr</span>
+            </span>
+            <span className="text-border">|</span>
+          </>
+        )}
         <span className="text-gold-primary">
           {balance !== null ? `${balance.toFixed(2)} SOL` : "..."}
         </span>

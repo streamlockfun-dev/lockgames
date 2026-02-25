@@ -10,6 +10,7 @@ import {
   LOCK_TOKEN_DECIMALS,
 } from "@/constants";
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
+import { notifyCreditsChanged } from "@/hooks/useCredits";
 
 const CREDIT_UNIT = 10 ** LOCK_TOKEN_DECIMALS;
 
@@ -259,6 +260,7 @@ export function useLottery() {
         }
 
         showTxSuccess("ticket-" + Date.now(), "Ticket purchased!");
+        notifyCreditsChanged();
         await fetchDrawState();
         await fetchMyTickets();
       } catch (err) {
@@ -307,6 +309,7 @@ export function useLottery() {
           "multi-ticket-" + Date.now(),
           `${ticketNumbers.length} tickets purchased!`
         );
+        notifyCreditsChanged();
         await fetchDrawState();
         await fetchMyTickets();
       } catch (err) {
@@ -385,6 +388,7 @@ export function useLottery() {
         }
 
         showTxSuccess("claim-" + Date.now(), "Prize claimed!");
+        notifyCreditsChanged();
         await fetchMyTickets();
       } catch (err) {
         showTxError(err);

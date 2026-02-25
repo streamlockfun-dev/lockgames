@@ -5,7 +5,7 @@ use anchor_spl::token_interface::{
     self, Mint, MintTo, TokenAccount, TokenInterface, TransferChecked,
 };
 
-declare_id!("ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH");
+declare_id!("YZshQ49EcyisAsGJ5hWpqSW6q62LzvyybTrwcMN5WcC");
 
 const CONFIG_SIZE: usize = 8  // discriminator
     + 32  // admin

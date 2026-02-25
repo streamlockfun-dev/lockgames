@@ -3,7 +3,7 @@
 import { TurnLogEntry } from "@/idl/in_between";
 import { RANK_NAMES } from "@/lib/cardUtils";
 import { truncatePubkey } from "@/lib/solana";
-import { formatGameTokens } from "@/lib/solana";
+import { formatCredits } from "@/lib/solana";
 
 interface TurnLogProps {
   entries: TurnLogEntry[];
@@ -29,15 +29,15 @@ export function TurnLog({ entries }: TurnLogProps) {
         let outcomeColor: string;
         switch (entry.outcome) {
           case "win":
-            outcomeLabel = `Won ${formatGameTokens(Number(entry.betAmount))} $GAME`;
+            outcomeLabel = `Won ${formatCredits(Number(entry.betAmount))} credits`;
             outcomeColor = "text-green-win";
             break;
           case "post":
-            outcomeLabel = `Post! Lost ${formatGameTokens(Number(entry.betAmount) * 2)} $GAME`;
+            outcomeLabel = `Post! Lost ${formatCredits(Number(entry.betAmount) * 2)} credits`;
             outcomeColor = "text-red-light";
             break;
           case "loss":
-            outcomeLabel = `Lost ${formatGameTokens(Number(entry.betAmount))} $GAME`;
+            outcomeLabel = `Lost ${formatCredits(Number(entry.betAmount))} credits`;
             outcomeColor = "text-red-light";
             break;
           default:

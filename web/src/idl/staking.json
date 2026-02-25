@@ -1,10 +1,10 @@
 {
-  "address": "ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH",
+  "address": "YZshQ49EcyisAsGJ5hWpqSW6q62LzvyybTrwcMN5WcC",
   "metadata": {
     "name": "staking",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "1:1 $LOCK <-> $GAME token conversion using Token-2022"
+    "description": "Stake $LOCK tokens to earn credits using Token-2022"
   },
   "instructions": [
     {

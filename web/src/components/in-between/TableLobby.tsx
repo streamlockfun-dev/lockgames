@@ -2,7 +2,7 @@
 
 import { PublicKey } from "@solana/web3.js";
 import { Table, TableState } from "@/idl/in_between";
-import { formatGameTokens, truncatePubkey, timeAgo } from "@/lib/solana";
+import { formatCredits, truncatePubkey, timeAgo } from "@/lib/solana";
 
 interface TableLobbyProps {
   tables: Table[];
@@ -65,7 +65,7 @@ export function TableLobby({
               </div>
               <div className="text-right">
                 <p className="font-mono text-lg font-bold text-gold-primary">
-                  {formatGameTokens(Number(table.pot))} $GAME
+                  {formatCredits(Number(table.pot))} credits
                 </p>
                 <p className="text-xs text-text-muted">pot</p>
               </div>
@@ -73,7 +73,7 @@ export function TableLobby({
 
             <div className="mb-3 flex items-center justify-between text-xs text-text-muted">
               <span>
-                Buy-in: {formatGameTokens(Number(table.buyInAmount))} $GAME
+                Buy-in: {formatCredits(Number(table.buyInAmount))} credits
               </span>
               <div className="flex items-center gap-2">
                 <span>{table.players.length}/{table.maxPlayers} players</span>

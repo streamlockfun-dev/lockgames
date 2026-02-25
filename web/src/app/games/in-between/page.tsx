@@ -16,6 +16,7 @@ import { TurnLog } from "@/components/in-between/TurnLog";
 import { TableLobby } from "@/components/in-between/TableLobby";
 import { CreateTableModal } from "@/components/in-between/CreateTableModal";
 import { useInBetweenLobby, useInBetweenTable } from "@/hooks/useInBetween";
+import { useCredits } from "@/hooks/useCredits";
 import { TableState, TurnState, type TurnLogEntry } from "@/idl/in_between";
 import { PublicKey } from "@solana/web3.js";
 import { hitsPost } from "@/lib/cardUtils";
@@ -50,7 +51,7 @@ function sortTables(tables: Table[], sort: SortOption): Table[] {
   }
 }
 import { deriveSuit } from "@/lib/cardUtils";
-import { formatGameTokens } from "@/lib/solana";
+import { formatCredits } from "@/lib/solana";
 
 export default function InBetweenPage() {
   return (
@@ -80,6 +81,8 @@ function InBetweenContent() {
   const lobby = useInBetweenLobby();
   const game = useInBetweenTable(view === "table" ? activeTableId : null);
   const lastBetRef = useRef<number | null>(null);
+  const { credits, loading: creditsLoading } = useCredits();
+  const hasNoCredits = connected && !creditsLoading && credits !== null && credits <= 0;
 
   const handlePlaceBet = useCallback(
     (amount: bigint, direction?: "up" | "down") => {
@@ -225,8 +228,24 @@ function InBetweenContent() {
 
             {!connected && (
               <p className="text-center text-sm text-text-muted">
-                Connect your wallet to create or join tables
+                Connect your wallet to create or join tables.{" "}
+                Then{" "}
+                <Link href="/staking" className="text-gold-primary underline underline-offset-2 hover:text-gold-light">
+                  get credits
+                </Link>{" "}
+                to play.
               </p>
+            )}
+
+            {hasNoCredits && (
+              <div className="rounded-xl border border-gold-primary/30 bg-gold-primary/5 p-4 text-center">
+                <p className="text-sm text-text-primary">
+                  You need credits to play.{" "}
+                  <Link href="/staking" className="font-semibold text-gold-primary underline underline-offset-2 hover:text-gold-light">
+                    Get $LOCK from the faucet and stake to earn credits
+                  </Link>
+                </p>
+              </div>
             )}
           </div>
         )}
@@ -244,7 +263,7 @@ function InBetweenContent() {
               </div>
             ) : (
               <>
-                {/* Players section: Pot (left) + Player Seats */}
+                {/* Players section: Pot (left) + Player Seats + End Game */}
                 <div className="rounded-xl border border-border bg-bg-card p-4 flex flex-col sm:flex-row gap-4 sm:gap-6 items-stretch">
                   <div className="flex-shrink-0 sm:border-r sm:border-border sm:pr-6">
                     <PotDisplay
@@ -260,6 +279,20 @@ function InBetweenContent() {
                       currentPlayer={publicKey}
                     />
                   </div>
+                  {/* End Game button — host only, active game only */}
+                  {game.table.state === TableState.Active &&
+                    publicKey &&
+                    game.table.players[0]?.equals(publicKey) && (
+                      <div className="flex-shrink-0 flex items-center sm:border-l sm:border-border sm:pl-6">
+                        <button
+                          onClick={game.endGame}
+                          disabled={game.settling}
+                          className="rounded-lg border border-red-primary px-4 py-2 text-xs font-bold text-red-light transition-colors hover:bg-red-primary/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-red-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+                        >
+                          {game.settling ? "Ending..." : "End Game"}
+                        </button>
+                      </div>
+                    )}
                 </div>
 
                 {/* Waiting State */}
@@ -270,7 +303,7 @@ function InBetweenContent() {
                     </p>
                     <p className="mb-4 text-sm text-text-muted">
                       {game.table.players.length}/{game.table.maxPlayers} players
-                      joined. Buy-in: {formatGameTokens(Number(game.table.buyInAmount))} $GAME
+                      joined. Buy-in: {formatCredits(Number(game.table.buyInAmount))} credits
                     </p>
                     {publicKey &&
                       game.table.players[0]?.equals(publicKey) && (
@@ -285,26 +318,97 @@ function InBetweenContent() {
                 )}
 
                 {/* Finished State */}
-                {game.table.state === TableState.Finished && (
-                  <div className="rounded-xl border border-gold-primary/50 bg-gold-primary/5 p-8 text-center">
-                    <p className="mb-2 text-lg font-bold text-gold-primary">
-                      Game Over!
-                    </p>
-                    <p className="mb-4 text-sm text-text-muted">
-                      The pot has been emptied. Remaining funds settled to L1.
-                    </p>
-                    <button
-                      onClick={handleBackToLobby}
-                      className="rounded-lg border border-gold-primary px-6 py-2 text-sm font-bold text-gold-primary transition-colors hover:bg-gold-primary/10 focus-visible:ring-2 focus-visible:ring-gold-primary"
-                    >
-                      Back to Lobby
-                    </button>
-                  </div>
-                )}
+                {game.table.state === TableState.Finished && (() => {
+                  const playerIdx = publicKey
+                    ? game.table!.players.findIndex((p) => p.equals(publicKey))
+                    : -1;
+                  const playerBalance = playerIdx >= 0 ? Number(game.table!.balances[playerIdx]) : 0;
+                  const isPositive = playerBalance > 0;
+                  const isNegative = playerBalance < 0;
+                  // Settled = API already processed credits for all players
+                  const isSettled = game.table!.settled.some(Boolean);
+
+                  return (
+                    <div className="rounded-xl border border-gold-primary/50 bg-gold-primary/5 p-8 text-center">
+                      <p className="mb-2 text-lg font-bold text-gold-primary">
+                        Game Over!
+                      </p>
+
+                      {playerIdx >= 0 && (
+                        <p className={`mb-3 font-mono text-xl font-bold ${
+                          isPositive ? "text-green-win" : isNegative ? "text-red-light" : "text-text-primary"
+                        }`}>
+                          {isPositive ? "+" : ""}{formatCredits(playerBalance)} credits
+                        </p>
+                      )}
+
+                      {isSettled ? (
+                        <>
+                          <p className="mb-4 text-sm text-green-win">
+                            Credits settled to all players.
+                          </p>
+                          <button
+                            onClick={handleBackToLobby}
+                            className="rounded-lg border border-gold-primary px-6 py-2 text-sm font-bold text-gold-primary transition-colors hover:bg-gold-primary/10 focus-visible:ring-2 focus-visible:ring-gold-primary"
+                          >
+                            Back to Lobby
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <p className="mb-4 text-sm text-text-muted">
+                            Cash out to settle credits for all players.
+                          </p>
+                          <div className="flex items-center justify-center gap-3">
+                            <button
+                              onClick={game.cashOut}
+                              disabled={game.settling}
+                              className="rounded-lg bg-gold-primary px-6 py-2.5 font-bold text-bg-dark transition-colors hover:bg-gold-light disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+                            >
+                              {game.settling ? "Settling..." : "Cash Out"}
+                            </button>
+                            <button
+                              onClick={handleBackToLobby}
+                              className="rounded-lg border border-text-muted px-6 py-2 text-sm font-bold text-text-muted transition-colors hover:bg-text-muted/10 focus-visible:ring-2 focus-visible:ring-gold-primary"
+                            >
+                              Back to Lobby
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Active Game — Cards + Betting */}
                 {game.table.state === TableState.Active && game.currentTurn && (
                   <>
+                    {/* Delegation required banner */}
+                    {!game.isDelegated && (game.needsDelegation || game.currentTurn.state !== TurnState.WaitingForCards) && (
+                      <div className="rounded-xl border border-red-primary/50 bg-red-primary/10 p-4 text-center">
+                        <p className="mb-2 text-sm font-semibold text-red-light">
+                          Delegation required to play
+                        </p>
+                        {publicKey && game.table.players[0]?.equals(publicKey) ? (
+                          <>
+                            <p className="mb-3 text-xs text-text-muted">
+                              The table must be delegated to the Ephemeral Rollup for fast gameplay.
+                            </p>
+                            <button
+                              onClick={game.delegateTable}
+                              className="rounded-lg bg-gold-primary px-6 py-2 text-sm font-bold text-bg-dark transition-colors hover:bg-gold-light"
+                            >
+                              Delegate to ER
+                            </button>
+                          </>
+                        ) : (
+                          <p className="text-xs text-text-muted animate-pulse">
+                            Waiting for the host to delegate the table...
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     {/* Waiting for VRF to deal cards */}
                     {game.currentTurn.state === TurnState.WaitingForCards && (
                       <div className="rounded-xl border border-border bg-bg-card p-6 text-center">
@@ -480,7 +584,7 @@ function InBetweenContent() {
                               Bet Placed
                             </p>
                             <p className="font-mono text-2xl font-bold text-gold-primary">
-                              {formatGameTokens(Number(game.currentTurn.betAmount))} $GAME
+                              {formatCredits(Number(game.currentTurn.betAmount))} credits
                             </p>
                             <p className="text-xs text-text-muted animate-pulse">
                               Drawing third card...
@@ -500,11 +604,11 @@ function InBetweenContent() {
                           </div>
                         )}
 
-                        {/* Resolved — show result (You won/lost x $GAME) + txn hash + deal next */}
+                        {/* Resolved — show result (You won/lost x credits) + txn hash + deal next */}
                         {game.currentTurn.state === TurnState.Resolved &&
                           game.table.state === TableState.Active && (() => {
                             const turn = game.currentTurn;
-                            const betDisplay = formatGameTokens(Number(turn.betAmount));
+                            const betDisplay = formatCredits(Number(turn.betAmount));
                             const isMyResolvedTurn =
                               publicKey != null && turn.player.equals(publicKey);
                             const cardThree = turn.cardThree;
@@ -517,7 +621,7 @@ function InBetweenContent() {
                             const won = latestLog?.outcome === "win";
                             const lost = !won;
                             const lostAmountDisplay =
-                              post ? formatGameTokens(Number(turn.betAmount) * 2) : formatGameTokens(Number(turn.betAmount));
+                              post ? formatCredits(Number(turn.betAmount) * 2) : formatCredits(Number(turn.betAmount));
                             return (
                               <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
                                 <div>
@@ -525,11 +629,11 @@ function InBetweenContent() {
                                     <>
                                       {won ? (
                                         <p className="font-mono text-2xl font-bold text-green-win">
-                                          You won {betDisplay} $GAME
+                                          You won {betDisplay} credits
                                         </p>
                                       ) : (
                                         <p className="font-mono text-2xl font-bold text-red-light">
-                                          You lost {lostAmountDisplay} $GAME
+                                          You lost {lostAmountDisplay} credits
                                           {post ? " (hit the post)" : ""}
                                         </p>
                                       )}
@@ -546,7 +650,7 @@ function InBetweenContent() {
                                     </>
                                   ) : (
                                     <p className="text-sm text-text-muted">
-                                      Bet resolved: {betDisplay} $GAME
+                                      Bet resolved: {betDisplay} credits
                                       {cardThree != null
                                         ? won
                                           ? " — won"
@@ -574,6 +678,8 @@ function InBetweenContent() {
                         turnLog={game.turnLog}
                         buyIn={Number(game.table.buyInAmount)}
                         currentPlayer={publicKey}
+                        balances={game.table.balances}
+                        players={game.table.players}
                       />
                     </div>
                   </>
@@ -759,41 +865,37 @@ function YourWinnings({
   turnLog,
   buyIn,
   currentPlayer,
+  balances,
+  players,
 }: {
   turnLog: TurnLogEntry[];
   buyIn: number;
   currentPlayer: PublicKey | null;
+  balances: bigint[];
+  players: PublicKey[];
 }) {
   const myEntries = currentPlayer
     ? turnLog.filter((e) => e.player.equals(currentPlayer))
     : [];
 
-  let netUnits = 0;
+  // Use on-chain balances as the authoritative P&L (never resets, tracks everything)
+  const playerIdx = currentPlayer
+    ? players.findIndex((p) => p.equals(currentPlayer))
+    : -1;
+  const netUnits = playerIdx >= 0 ? Number(balances[playerIdx]) : 0;
+
+  // Win/loss counts from turnLog (best-effort for display)
   let wins = 0;
   let losses = 0;
-
   for (const entry of myEntries) {
-    const amt = Number(entry.betAmount);
-    switch (entry.outcome) {
-      case "win":
-        netUnits += amt;
-        wins++;
-        break;
-      case "loss":
-        netUnits -= amt;
-        losses++;
-        break;
-      case "post":
-        netUnits -= amt * 2;
-        losses++;
-        break;
-    }
+    if (entry.outcome === "win") wins++;
+    else losses++;
   }
 
-  const netDisplay = formatGameTokens(Math.abs(netUnits));
+  const netDisplay = formatCredits(Math.abs(netUnits));
   const isPositive = netUnits > 0;
   const isNegative = netUnits < 0;
-  const buyInDisplay = formatGameTokens(buyIn);
+  const buyInDisplay = formatCredits(buyIn);
 
   return (
     <div className="rounded-xl border border-border bg-bg-card p-5 flex flex-col">
@@ -814,7 +916,7 @@ function YourWinnings({
           }`}
         >
           {isPositive ? "+" : isNegative ? "-" : ""}
-          {netDisplay} $GAME
+          {netDisplay} credits
         </p>
       </div>
 
@@ -837,7 +939,7 @@ function YourWinnings({
       <div className="border-t border-border pt-3">
         <div className="flex items-center justify-between text-xs">
           <span className="text-text-muted">Buy-in</span>
-          <span className="font-mono text-text-primary">{buyInDisplay} $GAME</span>
+          <span className="font-mono text-text-primary">{buyInDisplay} credits</span>
         </div>
         <div className="mt-1.5 flex items-center justify-between text-xs">
           <span className="text-text-muted">Rounds played</span>

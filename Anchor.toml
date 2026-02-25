@@ -7,7 +7,7 @@ skip-lint = false
 [programs.devnet]
 in_between = "BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31"
 lottery = "8a7tMWTAapXf9J79tRvYXnzDHgR6pUQc8cXiQ3gRsMUz"
-staking = "ASaoMWWwqzWd8K3GN3vff54QxA4xo8tgVi2zuHCqzEBH"
+staking = "YZshQ49EcyisAsGJ5hWpqSW6q62LzvyybTrwcMN5WcC"
 
 [registry]
 url = "https://api.apr.dev"

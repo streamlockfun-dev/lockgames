@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { WalletButton } from "@/components/shared/WalletButton";
 import { GameCard } from "@/components/shared/GameCard";
 
@@ -7,7 +8,7 @@ const GAMES = [
   {
     title: "In-Between",
     description:
-      "Multiplayer card game — bet $GAME on whether a third card falls between two dealt cards. Join a table, build the pot, and test your luck.",
+      "Multiplayer card game — bet on whether a third card falls between two dealt cards. Join a table, build the pot, and test your luck.",
     href: "/games/in-between",
     icon: "\u{1F0CF}",
     accentColor: "red" as const,
@@ -19,25 +20,13 @@ const GAMES = [
   {
     title: "TOTO Lottery",
     description:
-      "Daily lottery — pick 6 numbers from 1–49. Provably fair VRF draw every day. Match numbers to win $GAME from the prize pool.",
+      "Daily lottery — pick 6 numbers from 1–49. Provably fair VRF draw every day. Match numbers to win from the prize pool.",
     href: "/games/lottery",
     icon: "\u{1F3B1}",
     accentColor: "gold" as const,
     stats: [
       { label: "Prize Pool", value: "—" },
       { label: "Next Draw", value: "—" },
-    ],
-  },
-  {
-    title: "$LOCK → $GAME",
-    description:
-      "Convert your $LOCK tokens to $GAME (and back) 1:1. $GAME is the in-game currency used for all betting across Lock Games.",
-    href: "/staking",
-    icon: "\u{1F504}",
-    accentColor: "gold" as const,
-    stats: [
-      { label: "Rate", value: "1:1" },
-      { label: "Two-Way", value: "Yes" },
     ],
   },
 ];
@@ -48,13 +37,21 @@ export default function LobbyPage() {
       {/* Header */}
       <header className="border-b border-border bg-bg-card">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-3">
+          <Link href="/" className="flex items-center gap-3 transition-opacity hover:opacity-80">
             <span className="text-2xl">🎰</span>
             <h1 className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-gold-primary">
               Lock Games
             </h1>
+          </Link>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/staking"
+              className="rounded-lg border border-gold-primary/40 px-2 py-1.5 text-xs font-semibold text-gold-primary transition-colors hover:border-gold-primary hover:bg-gold-primary/10 sm:px-3 sm:text-sm"
+            >
+              Get Credits
+            </Link>
+            <WalletButton />
           </div>
-          <WalletButton />
         </div>
       </header>
 
@@ -66,20 +63,47 @@ export default function LobbyPage() {
           </h2>
           <p className="mx-auto mt-2 max-w-lg text-sm text-text-muted sm:mt-3 sm:text-base">
             Provably fair games on Solana. Every card draw, every lottery number
-            — verified on-chain with MagicBlock VRF. Bet with $GAME tokens.
+            — verified on-chain with MagicBlock VRF. Stake $LOCK to earn credits, then play.
           </p>
         </div>
       </section>
 
-      {/* Game Grid */}
-      <main id="main-content" className="mx-auto max-w-5xl px-4 py-8">
-        <h3 className="mb-6 text-sm font-semibold uppercase tracking-wider text-text-muted">
-          Choose a Game
-        </h3>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {GAMES.map((game) => (
-            <GameCard key={game.href} {...game} />
-          ))}
+      <main id="main-content" className="mx-auto max-w-5xl px-4 py-8 space-y-8">
+        {/* Onboarding Banner */}
+        <Link
+          href="/staking"
+          className="group block rounded-xl border border-gold-primary/30 bg-gold-primary/5 transition-colors hover:border-gold-primary/60 hover:bg-gold-primary/10 focus-visible:ring-2 focus-visible:ring-gold-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg-dark"
+        >
+          <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gold-primary/15 text-lg">
+                🚀
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-text-primary sm:text-base">
+                  New here? Get $LOCK → Stake → Earn credits to play any game.
+                </p>
+                <p className="mt-0.5 text-xs text-text-muted">
+                  Mint free $LOCK from the devnet faucet, then stake to earn credits.
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 self-end rounded-lg bg-gold-primary px-4 py-2 text-sm font-bold text-bg-dark transition-colors group-hover:bg-gold-light sm:self-center">
+              Get Credits →
+            </span>
+          </div>
+        </Link>
+
+        {/* Game Grid */}
+        <div>
+          <h3 className="mb-6 text-sm font-semibold uppercase tracking-wider text-text-muted">
+            Choose a Game
+          </h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {GAMES.map((game) => (
+              <GameCard key={game.href} {...game} />
+            ))}
+          </div>
         </div>
       </main>
 

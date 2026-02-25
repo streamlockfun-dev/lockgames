@@ -15,7 +15,7 @@ export interface DrawState {
   drawId: bigint;
   drawTimestamp: number; // Unix seconds
   ticketCount: bigint;
-  prizePool: bigint; // $GAME base units
+  prizePool: bigint; // credits base units
   winningNumbers: number[] | null; // [n1..n6, bonus] — 7 numbers, null before draw
   state: DrawPhase;
   bump: number;

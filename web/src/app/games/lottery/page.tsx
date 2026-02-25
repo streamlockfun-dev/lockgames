@@ -14,6 +14,7 @@ import { DrawReveal } from "@/components/lottery/DrawReveal";
 import { TicketCard } from "@/components/lottery/TicketCard";
 import { DrawHistory } from "@/components/lottery/DrawHistory";
 import { useLottery, DrawPhase } from "@/hooks/useLottery";
+import { useCredits } from "@/hooks/useCredits";
 import {
   LOTTERY_NUMBERS_COUNT,
   LOTTERY_MAX_NUMBER,
@@ -38,6 +39,9 @@ export default function LotteryPage() {
     claimPrize,
     initializeDraw,
   } = useLottery();
+
+  const { credits, loading: creditsLoading } = useCredits();
+  const hasNoCredits = connected && !creditsLoading && credits !== null && credits <= 0;
 
   const [selected, setSelected] = useState<number[]>([]);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -227,6 +231,18 @@ export default function LotteryPage() {
           </div>
         )}
 
+        {/* No Credits Banner */}
+        {hasNoCredits && (
+          <div className="rounded-xl border border-gold-primary/30 bg-gold-primary/5 p-4 text-center">
+            <p className="text-sm text-text-primary">
+              You need credits to buy tickets.{" "}
+              <Link href="/staking" className="font-semibold text-gold-primary underline underline-offset-2 hover:text-gold-light">
+                Get $LOCK from the faucet and stake to earn credits
+              </Link>
+            </p>
+          </div>
+        )}
+
         {/* Number Picker Section */}
         {isOpen && !drawTimestampPassed && (
           <div className="rounded-xl border border-border bg-bg-card p-6">
@@ -297,7 +313,12 @@ export default function LotteryPage() {
 
             {!connected && (
               <p className="mt-3 text-center text-sm text-text-muted">
-                Connect your wallet to buy tickets
+                Connect your wallet to buy tickets.{" "}
+                Then{" "}
+                <Link href="/staking" className="text-gold-primary underline underline-offset-2 hover:text-gold-light">
+                  get credits
+                </Link>{" "}
+                to play.
               </p>
             )}
           </div>

@@ -15,7 +15,7 @@ use ephemeral_rollups_sdk::ephem::commit_and_undelegate_accounts;
 declare_id!("BUodsWCkQ5dvA9FJMcbMh1Ch5c5eZ6Utr23SoTei5o31");
 
 const MAX_PLAYERS: usize = 8;
-const SKIP_FEE: u64 = 10_000_000; // 0.01 credits (base units)
+const SKIP_FEE: u64 = 100_000_000; // 0.1 credits (base units)
 const TABLE_ACCOUNT_SIZE: usize = 8  // discriminator
     + 8   // table_id
     + 4 + (32 * MAX_PLAYERS) // players vec
@@ -37,7 +37,8 @@ const TURN_ACCOUNT_SIZE: usize = 8  // discriminator
     + 1 + 1 // Option<u8> card_three
     + 8   // bet_amount
     + 1   // state
-    + 1;  // bump
+    + 1   // bump
+    + 1 + 1; // Option<u8> pair_direction (1=up, 2=down, None/0=N/A)
 
 // ---------------------------------------------------------------------------
 // Program
@@ -131,6 +132,7 @@ pub mod in_between {
         turn.bet_amount = 0;
         turn.state = TurnState::WaitingForCards;
         turn.bump = ctx.bumps.turn;
+        turn.pair_direction = None;
 
         let seed = vrf_seed(tbl_id, 0, 0);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
@@ -219,7 +221,8 @@ pub mod in_between {
     }
 
     /// Place a bet — runs on ER (balance tracking only).
-    pub fn place_bet(ctx: Context<PlaceBetCtx>, _table_id: u64, bet_amount: u64) -> Result<()> {
+    /// pair_direction: 0 = N/A (non-pair or skip), 1 = up, 2 = down (required when cards are a pair).
+    pub fn place_bet(ctx: Context<PlaceBetCtx>, _table_id: u64, bet_amount: u64, pair_direction: u8) -> Result<()> {
         require!(ctx.accounts.table.state == TableState::Active, InBetweenError::GameNotActive);
         require!(ctx.accounts.turn.state == TurnState::CardsDealt, InBetweenError::TurnNotReady);
         require!(
@@ -240,6 +243,7 @@ pub mod in_between {
 
         ctx.accounts.turn.bet_amount = bet_amount;
         ctx.accounts.turn.state = TurnState::BetPlaced;
+        ctx.accounts.turn.pair_direction = if pair_direction == 0 { None } else { Some(pair_direction) };
 
         let seed = vrf_seed(tbl_id, turn_count, 1);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
@@ -284,8 +288,10 @@ pub mod in_between {
         let c1 = turn.card_one;
         let c2 = turn.card_two;
         let bet = turn.bet_amount;
+        let pair_dir = turn.pair_direction;
 
         let (low, high) = if c1 < c2 { (c1, c2) } else { (c2, c1) };
+        let is_pair = c1 == c2;
         let is_between = card_three > low && card_three < high;
         let is_post = card_three == c1 || card_three == c2;
 
@@ -295,12 +301,18 @@ pub mod in_between {
             .position(|p| *p == turn.player)
             .unwrap();
 
-        if is_between {
+        let pair_win = is_pair && !is_post && match pair_dir {
+            Some(1) => card_three > c1, // up
+            Some(2) => card_three < c1, // down
+            _ => false,
+        };
+
+        if is_between || pair_win {
             table.balances[player_idx] = table.balances[player_idx]
                 .checked_add(bet as i64)
                 .unwrap();
             table.pot = table.pot.checked_sub(bet).unwrap();
-            msg!("WIN! Card {} is between {} and {}", card_three, c1, c2);
+            msg!("WIN! Card {} is between {} and {} (pair_win={})", card_three, c1, c2, pair_win);
         } else if is_post {
             table.balances[player_idx] = table.balances[player_idx]
                 .checked_sub((bet as i64).checked_mul(2).unwrap())
@@ -347,6 +359,7 @@ pub mod in_between {
         turn.card_three = None;
         turn.bet_amount = 0;
         turn.state = TurnState::WaitingForCards;
+        turn.pair_direction = None;
 
         let seed = vrf_seed(tbl_id, turn_count, 0);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
@@ -408,6 +421,7 @@ pub mod in_between {
         turn.card_three = None;
         turn.bet_amount = 0;
         turn.state = TurnState::WaitingForCards;
+        turn.pair_direction = None;
 
         let seed = vrf_seed(tbl_id, turn_count, 0);
         let ix = create_request_randomness_ix(RequestRandomnessParams {
@@ -450,12 +464,48 @@ pub mod in_between {
         Ok(())
     }
 
-    /// Close the table (reclaim rent). All settlement is off-chain via API.
+    /// Mark a player as settled after game ends + undelegation.
+    /// Called on base layer per player — actual credit payout is via off-chain API.
+    pub fn settle_table(ctx: Context<SettleTableCtx>, _table_id: u64) -> Result<()> {
+        let table = &mut ctx.accounts.table;
+        require!(
+            table.state == TableState::Finished,
+            InBetweenError::GameNotFinished
+        );
+
+        let player = ctx.accounts.payer.key();
+        let player_idx = table
+            .players
+            .iter()
+            .position(|p| *p == player)
+            .ok_or(InBetweenError::NotAPlayer)?;
+
+        require!(
+            !table.settled[player_idx],
+            InBetweenError::AlreadySettled
+        );
+
+        table.settled[player_idx] = true;
+
+        msg!(
+            "Player {} settled on table {} (balance: {})",
+            player,
+            table.table_id,
+            table.balances[player_idx]
+        );
+        Ok(())
+    }
+
+    /// Close the table (reclaim rent). Requires all players to be settled first.
     pub fn close_table(ctx: Context<CloseTableCtx>, _table_id: u64) -> Result<()> {
         let table = &ctx.accounts.table;
         require!(
             table.state == TableState::Finished,
             InBetweenError::GameNotFinished
+        );
+        require!(
+            table.settled.iter().all(|s| *s),
+            InBetweenError::NotAllSettled
         );
 
         msg!("Table {} closed", table.table_id);
@@ -506,6 +556,8 @@ pub struct Turn {
     pub bet_amount: u64,
     pub state: TurnState,
     pub bump: u8,
+    /// For pairs (card_one == card_two): Some(1) = up, Some(2) = down, None = N/A
+    pub pair_direction: Option<u8>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq)]
@@ -740,6 +792,20 @@ pub struct FinishGameCtx<'info> {
 
 #[derive(Accounts)]
 #[instruction(_table_id: u64)]
+pub struct SettleTableCtx<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"table", table.table_id.to_le_bytes().as_ref()],
+        bump = table.bump,
+    )]
+    pub table: Account<'info, Table>,
+}
+
+#[derive(Accounts)]
+#[instruction(_table_id: u64)]
 pub struct CloseTableCtx<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
@@ -787,4 +853,10 @@ pub enum InBetweenError {
     GameNotFinished,
     #[msg("Turn has not been resolved yet")]
     TurnNotResolved,
+    #[msg("Player is not a member of this table")]
+    NotAPlayer,
+    #[msg("Player has already been settled")]
+    AlreadySettled,
+    #[msg("Not all players have been settled yet")]
+    NotAllSettled,
 }
