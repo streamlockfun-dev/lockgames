@@ -12,6 +12,16 @@ use ephemeral_rollups_sdk::anchor::{commit, delegate, ephemeral};
 use ephemeral_rollups_sdk::cpi::DelegateConfig;
 use ephemeral_rollups_sdk::ephem::commit_and_undelegate_accounts;
 
+// PER (Private Ephemeral Rollups) — Permission Program access control
+use ephemeral_rollups_sdk::access_control::instructions::{
+    CreatePermissionCpiBuilder, DelegatePermissionCpiBuilder,
+    CommitAndUndelegatePermissionCpiBuilder, ClosePermissionCpiBuilder,
+};
+use ephemeral_rollups_sdk::access_control::structs::{
+    Member, MembersArgs, TX_LOGS_FLAG, TX_BALANCES_FLAG,
+};
+use ephemeral_rollups_sdk::consts::PERMISSION_PROGRAM_ID;
+
 declare_id!("AFmWzwWCUKECKbA8cc8U51RwetfLkZNhE5tPjJJGLsBG");
 
 // ---------------------------------------------------------------------------
@@ -633,6 +643,160 @@ pub mod baccarat {
         msg!("Baccarat table {} closed", table.table_id);
         Ok(())
     }
+
+    // -----------------------------------------------------------------------
+    // PER (Private Ephemeral Rollups) instructions
+    // -----------------------------------------------------------------------
+
+    /// Create permission PDAs for table + round with all players as members.
+    /// Called after start_game, before delegate_per.
+    pub fn create_permission(ctx: Context<CreatePermissionCtx>, table_id: u64) -> Result<()> {
+        let table_id_bytes = table_id.to_le_bytes();
+        let table_bump = ctx.accounts.table.bump;
+        let round_bump = ctx.accounts.round.bump;
+
+        let members: Vec<Member> = ctx.accounts.table.players.iter().map(|p| Member {
+            pubkey: *p,
+            flags: TX_LOGS_FLAG | TX_BALANCES_FLAG,
+        }).collect();
+
+        let table_info = ctx.accounts.table.to_account_info();
+        let round_info = ctx.accounts.round.to_account_info();
+        let payer_info = ctx.accounts.payer.to_account_info();
+        let system_info = ctx.accounts.system_program.to_account_info();
+
+        CreatePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .permissioned_account(&table_info)
+            .permission(&ctx.accounts.permission_table)
+            .payer(&payer_info)
+            .system_program(&system_info)
+            .args(MembersArgs { members: Some(members.clone()) })
+            .invoke_signed(&[&[b"baccarat_table", &table_id_bytes[..], &[table_bump]]])?;
+
+        let payer_info2 = ctx.accounts.payer.to_account_info();
+        let system_info2 = ctx.accounts.system_program.to_account_info();
+
+        CreatePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .permissioned_account(&round_info)
+            .permission(&ctx.accounts.permission_round)
+            .payer(&payer_info2)
+            .system_program(&system_info2)
+            .args(MembersArgs { members: Some(members) })
+            .invoke_signed(&[&[b"baccarat_round", &table_id_bytes[..], &[round_bump]]])?;
+
+        msg!("Permissions created for baccarat table {}", table_id);
+        Ok(())
+    }
+
+    /// Delegate both PDAs to TEE via Permission Program.
+    pub fn delegate_per(ctx: Context<DelegatePerCtx>, table_id: u64) -> Result<()> {
+        let table_id_bytes = table_id.to_le_bytes();
+        let table_bump = ctx.accounts.table.bump;
+        let round_bump = ctx.accounts.round.bump;
+
+        let table_info = ctx.accounts.table.to_account_info();
+        let table_info2 = ctx.accounts.table.to_account_info();
+        let round_info = ctx.accounts.round.to_account_info();
+        let round_info2 = ctx.accounts.round.to_account_info();
+        let payer_info = ctx.accounts.payer.to_account_info();
+        let payer_info2 = ctx.accounts.payer.to_account_info();
+        let system_info = ctx.accounts.system_program.to_account_info();
+        let system_info2 = ctx.accounts.system_program.to_account_info();
+
+        DelegatePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .payer(&payer_info)
+            .authority(&table_info, true)
+            .permissioned_account(&table_info2, true)
+            .permission(&ctx.accounts.permission_table)
+            .system_program(&system_info)
+            .owner_program(&ctx.accounts.owner_program)
+            .delegation_buffer(&ctx.accounts.buffer_table)
+            .delegation_record(&ctx.accounts.delegation_record_table)
+            .delegation_metadata(&ctx.accounts.delegation_metadata_table)
+            .delegation_program(&ctx.accounts.delegation_program)
+            .validator(Some(&ctx.accounts.validator))
+            .invoke_signed(&[&[b"baccarat_table", &table_id_bytes[..], &[table_bump]]])?;
+
+        DelegatePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .payer(&payer_info2)
+            .authority(&round_info, true)
+            .permissioned_account(&round_info2, true)
+            .permission(&ctx.accounts.permission_round)
+            .system_program(&system_info2)
+            .owner_program(&ctx.accounts.owner_program)
+            .delegation_buffer(&ctx.accounts.buffer_round)
+            .delegation_record(&ctx.accounts.delegation_record_round)
+            .delegation_metadata(&ctx.accounts.delegation_metadata_round)
+            .delegation_program(&ctx.accounts.delegation_program)
+            .validator(Some(&ctx.accounts.validator))
+            .invoke_signed(&[&[b"baccarat_round", &table_id_bytes[..], &[round_bump]]])?;
+
+        msg!("Baccarat table {} delegated to PER", table_id);
+        Ok(())
+    }
+
+    /// Commit and undelegate both PDAs from PER back to base layer.
+    pub fn undelegate_per(ctx: Context<UndelegatePerCtx>, table_id: u64) -> Result<()> {
+        let table_id_bytes = table_id.to_le_bytes();
+        let table_bump = ctx.accounts.table.bump;
+        let round_bump = ctx.accounts.round.bump;
+
+        ctx.accounts.table.exit(&crate::ID)?;
+        ctx.accounts.round.exit(&crate::ID)?;
+
+        let table_info = ctx.accounts.table.to_account_info();
+        let table_info2 = ctx.accounts.table.to_account_info();
+        let round_info = ctx.accounts.round.to_account_info();
+        let round_info2 = ctx.accounts.round.to_account_info();
+
+        CommitAndUndelegatePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .authority(&table_info, true)
+            .permissioned_account(&table_info2, true)
+            .permission(&ctx.accounts.permission_table)
+            .magic_program(&ctx.accounts.magic_program)
+            .magic_context(&ctx.accounts.magic_context)
+            .invoke_signed(&[&[b"baccarat_table", &table_id_bytes[..], &[table_bump]]])?;
+
+        CommitAndUndelegatePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .authority(&round_info, true)
+            .permissioned_account(&round_info2, true)
+            .permission(&ctx.accounts.permission_round)
+            .magic_program(&ctx.accounts.magic_program)
+            .magic_context(&ctx.accounts.magic_context)
+            .invoke_signed(&[&[b"baccarat_round", &table_id_bytes[..], &[round_bump]]])?;
+
+        msg!("Baccarat table {} undelegated from PER", table_id);
+        Ok(())
+    }
+
+    /// Close permission PDAs to reclaim rent.
+    pub fn close_permissions(
+        ctx: Context<ClosePermissionsCtx>,
+        table_id: u64,
+        table_bump: u8,
+        round_bump: u8,
+    ) -> Result<()> {
+        let table_id_bytes = table_id.to_le_bytes();
+        let payer_info = ctx.accounts.payer.to_account_info();
+        let payer_info2 = ctx.accounts.payer.to_account_info();
+
+        ClosePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .payer(&payer_info)
+            .authority(&ctx.accounts.table, true)
+            .permissioned_account(&ctx.accounts.table, true)
+            .permission(&ctx.accounts.permission_table)
+            .invoke_signed(&[&[b"baccarat_table", &table_id_bytes[..], &[table_bump]]])?;
+
+        ClosePermissionCpiBuilder::new(&ctx.accounts.permission_program)
+            .payer(&payer_info2)
+            .authority(&ctx.accounts.round, true)
+            .permissioned_account(&ctx.accounts.round, true)
+            .permission(&ctx.accounts.permission_round)
+            .invoke_signed(&[&[b"baccarat_round", &table_id_bytes[..], &[round_bump]]])?;
+
+        msg!("Permissions closed for baccarat table {}", table_id);
+        Ok(())
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,6 +1288,177 @@ pub struct CloseTableCtx<'info> {
         close = payer,
     )]
     pub round: Account<'info, Round>,
+}
+
+// ---------------------------------------------------------------------------
+// PER (Private Ephemeral Rollups) Contexts
+// ---------------------------------------------------------------------------
+
+#[derive(Accounts)]
+#[instruction(table_id: u64)]
+pub struct CreatePermissionCtx<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    #[account(
+        seeds = [b"baccarat_table", table_id.to_le_bytes().as_ref()],
+        bump = table.bump,
+    )]
+    pub table: Account<'info, BaccaratTable>,
+
+    #[account(
+        seeds = [b"baccarat_round", table_id.to_le_bytes().as_ref()],
+        bump = round.bump,
+    )]
+    pub round: Account<'info, Round>,
+
+    /// CHECK: Permission PDA for table, validated by Permission Program CPI
+    #[account(mut)]
+    pub permission_table: AccountInfo<'info>,
+
+    /// CHECK: Permission PDA for round, validated by Permission Program CPI
+    #[account(mut)]
+    pub permission_round: AccountInfo<'info>,
+
+    /// CHECK: MagicBlock Permission Program
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: AccountInfo<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(table_id: u64)]
+pub struct DelegatePerCtx<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"baccarat_table", table_id.to_le_bytes().as_ref()],
+        bump = table.bump,
+    )]
+    pub table: Account<'info, BaccaratTable>,
+
+    #[account(
+        mut,
+        seeds = [b"baccarat_round", table_id.to_le_bytes().as_ref()],
+        bump = round.bump,
+    )]
+    pub round: Account<'info, Round>,
+
+    /// CHECK: Permission PDA for table
+    #[account(mut)]
+    pub permission_table: AccountInfo<'info>,
+
+    /// CHECK: Permission PDA for round
+    #[account(mut)]
+    pub permission_round: AccountInfo<'info>,
+
+    /// CHECK: Delegation buffer for table
+    #[account(mut)]
+    pub buffer_table: AccountInfo<'info>,
+
+    /// CHECK: Delegation record for table
+    #[account(mut)]
+    pub delegation_record_table: AccountInfo<'info>,
+
+    /// CHECK: Delegation metadata for table
+    #[account(mut)]
+    pub delegation_metadata_table: AccountInfo<'info>,
+
+    /// CHECK: Delegation buffer for round
+    #[account(mut)]
+    pub buffer_round: AccountInfo<'info>,
+
+    /// CHECK: Delegation record for round
+    #[account(mut)]
+    pub delegation_record_round: AccountInfo<'info>,
+
+    /// CHECK: Delegation metadata for round
+    #[account(mut)]
+    pub delegation_metadata_round: AccountInfo<'info>,
+
+    /// CHECK: MagicBlock Permission Program
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: AccountInfo<'info>,
+
+    /// CHECK: Baccarat program (self) as owner_program
+    #[account(address = crate::ID)]
+    pub owner_program: AccountInfo<'info>,
+
+    /// CHECK: MagicBlock Delegation Program
+    pub delegation_program: AccountInfo<'info>,
+
+    /// CHECK: TEE validator
+    pub validator: AccountInfo<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(table_id: u64)]
+pub struct UndelegatePerCtx<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"baccarat_table", table_id.to_le_bytes().as_ref()],
+        bump = table.bump,
+    )]
+    pub table: Account<'info, BaccaratTable>,
+
+    #[account(
+        mut,
+        seeds = [b"baccarat_round", table_id.to_le_bytes().as_ref()],
+        bump = round.bump,
+    )]
+    pub round: Account<'info, Round>,
+
+    /// CHECK: Permission PDA for table
+    #[account(mut)]
+    pub permission_table: AccountInfo<'info>,
+
+    /// CHECK: Permission PDA for round
+    #[account(mut)]
+    pub permission_round: AccountInfo<'info>,
+
+    /// CHECK: MagicBlock Permission Program
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: AccountInfo<'info>,
+
+    /// CHECK: MagicBlock Magic Program
+    pub magic_program: AccountInfo<'info>,
+
+    /// CHECK: MagicBlock Magic Context
+    #[account(mut)]
+    pub magic_context: AccountInfo<'info>,
+}
+
+#[derive(Accounts)]
+#[instruction(table_id: u64, table_bump: u8, round_bump: u8)]
+pub struct ClosePermissionsCtx<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    /// CHECK: Table PDA (may already be closed)
+    pub table: AccountInfo<'info>,
+
+    /// CHECK: Round PDA (may already be closed)
+    pub round: AccountInfo<'info>,
+
+    /// CHECK: Permission PDA for table
+    #[account(mut)]
+    pub permission_table: AccountInfo<'info>,
+
+    /// CHECK: Permission PDA for round
+    #[account(mut)]
+    pub permission_round: AccountInfo<'info>,
+
+    /// CHECK: MagicBlock Permission Program
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: AccountInfo<'info>,
 }
 
 // ---------------------------------------------------------------------------

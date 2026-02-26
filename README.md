@@ -1,118 +1,96 @@
-# Lock Games — Stake Your Conviction, Play On-Chain — Powered by MagicBlock
+# Lock Games — Stake Your Conviction. Play On-Chain.
 
-**Three provably fair on-chain games on Solana — built with MagicBlock Ephemeral Rollups and Ephemeral VRF for real-time, verifiably fair gameplay. Conviction-locked staking powers the credit economy. Social layer powered by Tapestry.**
+**A conviction-locked gaming layer on Solana — three provably fair on-chain games powered by MagicBlock Ephemeral Rollups and Ephemeral VRF. Diamond hands aren't just a meme here. They're the key to the game.**
 
-Live on Devnet | [GitHub](https://github.com/0xNike/lockgames)
-
----
-
-## What is Lock Games?
-
-Lock Games is a conviction-locked gaming layer on Solana — three provably fair games — **In-Between**, **Baccarat**, and **TOTO Lottery** — all deployed as Anchor programs on Solana devnet. Stake $LOCK to prove your diamond hands, earn credits, and play. Every card dealt, every lottery number drawn, and every bet resolved happens on-chain with provably fair randomness from MagicBlock's Ephemeral VRF.
-
-The multiplayer card games (In-Between and Baccarat) run entirely on **MagicBlock Ephemeral Rollups** during active gameplay, giving players sub-second transaction speeds without leaving the Solana ecosystem. When a game ends, state is committed back to the base layer for permanent settlement.
-
-Players stake **$LOCK** (a Token-2022 token) to earn credits, then use those credits across all three games. No SOL required to play — the faucet covers gas fees.
-
-The entire social layer — player profiles, game comments, lobby chat, and likes — is powered by **[Tapestry](https://usetapestry.dev)**, giving players identity and community features without any custom backend.
+Live on Devnet | [GitHub](https://github.com/0xNike/lockgames) | Built by [@0xHao_](https://x.com/0xHao_)
 
 ---
 
-## How We Use Tapestry
+## The Idea
 
-[Tapestry](https://usetapestry.dev) provides the social infrastructure for Lock Games. Instead of building a custom profiles/comments backend, we use Tapestry's SocialFi API to handle all player identity and community features.
+Most on-chain games treat tokens as chips — in one moment, out the next. Lock Games flips that. **Your conviction is your buy-in.**
 
-### Profiles
+Stake $LOCK, prove you're not going to paper-hand it, and earn credits to play. The longer you lock, the more credits you earn. Then take those credits into three provably fair games where every card dealt and every lottery number drawn is verified on-chain.
 
-Every player creates a Tapestry profile linked to their Solana wallet. The `findOrCreate` API ties a wallet address to a username and optional bio within the `lockgames` namespace. Profiles are fetched client-side via the `useProfile` hook and displayed throughout the UI — in game comments, lobby chat, and leaderboards.
-
-- **Create/edit profile** — Players set a username and bio on first connect; editable anytime via the profile modal
-- **Wallet-linked** — One Tapestry profile per wallet, looked up by on-chain address
-
-### Game Comments & Likes
-
-Each game page (In-Between, Baccarat) has a community comments section backed by Tapestry content nodes. When a player visits a game page, a Tapestry content node is created (or found) for that page. Players can then:
-
-- **Post comments** on game pages (rate-limited to 3 per hour per player)
-- **Like/unlike** game pages and individual comments
-- Comment and like counts are displayed in real time
-
-### Lobby Chat
-
-Each game lobby has a real-time chat powered by Tapestry comments on a lobby-specific content node. The chat polls for new messages every 5 seconds and auto-scrolls to the latest, giving players a place to coordinate before joining a table.
-
-### Integration Architecture
-
-All Tapestry calls are proxied through Next.js API routes (`/api/tapestry/*`) to keep the API key server-side:
-
-| Route | Tapestry Feature |
-|-------|-----------------|
-| `/api/tapestry/profile` | Profile find/create/update (via SocialFi SDK) |
-| `/api/tapestry/content` | Content node findOrCreate (cached in-memory to reduce quota usage) |
-| `/api/tapestry/comments` | Comment CRUD (rate-limited: 3/hour/player) |
-| `/api/tapestry/likes` | Like/unlike on content nodes and comments |
-
----
-
-## How We Use MagicBlock
-
-### Ephemeral Rollups (ER) — Real-Time Multiplayer
-
-In-Between and Baccarat use ER delegation to move game state off the base layer for the duration of a session:
-
-1. **Delegate** — The host delegates the Table + Round PDAs to an ER validator (US/EU/Asia regions). Both accounts are delegated atomically as a single unit of game state.
-2. **Play** — All gameplay transactions (bets, deals, decisions) execute on the ER with ~50ms latency. The frontend subscribes to the ER WebSocket for real-time state updates.
-3. **Undelegate** — When the game ends, state is committed back to the base layer. The settlement API reads final on-chain balances to credit/debit each player.
-
-```
-delegate_table → [gameplay on ER] → finish_game → undelegate_table → settle on base layer
-```
-
-Commit frequency is set to 30 seconds for periodic durability during gameplay.
-
-### Ephemeral VRF — Verifiable Randomness
-
-All three games use MagicBlock's `ephemeral_vrf_sdk` (v0.2.3) for tamper-proof randomness:
-
-| Game | VRF Usage |
-|------|-----------|
-| **In-Between** | Deal 2 opening cards, then resolve the 3rd card — each from a separate VRF call |
-| **Baccarat** | Initial deal (2 cards per player + 2 dealer), optional 3rd card per player, optional dealer 3rd card — up to 3+ VRF calls per round |
-| **Lottery** | Draw 7 unique numbers (6 main + 1 bonus) from 1–49 via on-chain VRF `trigger_draw` instruction, with automatic fallback to server-side `crypto.getRandomValues()` rejection sampling. Each draw's VRF tx signature is stored and shown as a verification badge in the UI. |
-
-**Dual queue architecture**: The frontend switches between the base-layer VRF queue (pre-delegation) and the ephemeral VRF queue (mid-game on ER), ensuring VRF works seamlessly in both contexts.
-
-**Security**: Every VRF callback validates `#[account(address = VRF_PROGRAM_IDENTITY)]` on the signer — no external actor can invoke callbacks with fabricated randomness.
+This isn't just a gaming platform. It's a proof-of-concept for a new primitive: **staking as a right to participate**. The same philosophy underpins [Streamlock](https://streamlock.xyz) — a Solana token launchpad that uses price-gated vesting streams to reward diamond hands and punish short-term speculation. Lock Games is what that conviction economy looks like when you apply it to gaming.
 
 ---
 
 ## Games
 
 ### In-Between
-A multiplayer card game for up to 8 players. Two cards are dealt face-up via VRF. Players bet whether the third card falls strictly *between* them. Features include:
-- **Pair mechanic** — When both cards are equal, predict if the 3rd card is higher or lower
-- **Post penalty** — If the 3rd card matches either opening card, pay 2x bet into the pot
-- **Shared pot** — Credits flow between players, creating real stakes
+Up to 8 players. Two cards are dealt face-up via VRF — bet whether the third card falls strictly *between* them. Features a pair mechanic (predict higher/lower when cards match), a post penalty (pay 2x into the pot if the third card matches either opener), and a shared pot that creates genuine stakes between players.
 
 ### Baccarat
-Player-vs-house baccarat for up to 7 players with the full standard drawing tableau implemented in Rust on-chain. Multiple VRF calls per round handle the initial deal, optional player draws, and optional dealer draws. Naturals (8 or 9) auto-resolve.
+Player-vs-house baccarat for up to 7 players with the full standard drawing tableau implemented in Rust on-chain. Multiple VRF calls per round handle the initial deal, optional player draws, and optional dealer draws. Naturals auto-resolve.
 
 ### TOTO Lottery
-Pick 6 numbers from 1–49. Draws happen every 5 minutes via an automated cron keeper. On-chain VRF generates 7 unique winning numbers (with fallback RNG if VRF is unavailable). Seven prize tiers from jackpot (match all 6) down to match-3. Pool-based prizes for the top 4 groups, fixed prizes for groups 5–7. Unawarded pool rolls over to the next draw.
+Pick 6 numbers from 1–49. Draws run every 5 minutes via an automated cron keeper. On-chain VRF generates 7 unique winning numbers. Seven prize tiers from jackpot (match all 6) down to match-3. Unawarded pool rolls over — no value escapes the system.
 
 ---
 
-## $LOCK Token Economy
+## How MagicBlock Powers It
 
-$LOCK is a Token-2022 token (9 decimals) that bridges on-chain value to in-game credits:
+### Ephemeral Rollups — Real-Time Multiplayer Without Leaving Solana
+
+In-Between and Baccarat use MagicBlock Ephemeral Rollups (ER) to move game state off the base layer for the duration of a session — giving players sub-second transaction speeds while keeping every action verifiable on Solana.
 
 ```
-Faucet → Mint $LOCK → Stake (1-72 hours) → Earn Credits → Play Games → Settle
+delegate_table → [gameplay on ER ~50ms] → finish_game → undelegate → settle on base layer
 ```
 
-**Staking multiplier**: Lock for longer, earn more credits. 1 hour = 1.0x, 72 hours = 1.5x (linear scaling). The staking program locks $LOCK in a PDA vault and records the credited amount on-chain. A server-side API verifies the on-chain `UserStake` PDA before granting credits — no trust assumptions.
+1. **Delegate** — The host delegates the Table + Round PDAs to an ER validator (US/EU/Asia). Both accounts are delegated atomically.
+2. **Play** — All gameplay transactions execute on the ER. The frontend subscribes to the ER WebSocket for real-time state updates. Commit frequency: 30 seconds for periodic durability.
+3. **Undelegate** — When the game ends, state commits back to the base layer. The settlement API reads final on-chain balances and adjusts each player's credits.
 
-**Settlement**: After a game undelegates from ER, the settlement API reads the final `balances[]` array from the on-chain Table account and atomically adjusts each player's credit balance.
+### Ephemeral VRF — Verifiable Randomness for Every Deal and Draw
+
+All three games use MagicBlock's `ephemeral_vrf_sdk` (v0.2.3). No trusted randomness, no server-side manipulation — every card and lottery number is cryptographically provable.
+
+| Game | VRF Usage |
+|------|-----------|
+| **In-Between** | 2 opening cards + 1 resolution card — separate VRF call each |
+| **Baccarat** | Initial deal (2 cards per side), optional 3rd card draws — up to 3+ VRF calls per round |
+| **Lottery** | 7 unique numbers (6 main + 1 bonus) from 1–49 via `trigger_draw`. Each draw's VRF tx signature is stored and shown as a verification badge in the UI. Fallback to server-side `crypto.getRandomValues()` rejection sampling if VRF is unavailable. |
+
+**Dual queue architecture**: The frontend switches between the base-layer VRF queue (pre-delegation) and the ephemeral VRF queue (mid-game on ER) so randomness works seamlessly in both contexts.
+
+**Security**: Every VRF callback validates `#[account(address = VRF_PROGRAM_IDENTITY)]` on the signer — no external actor can invoke callbacks with fabricated randomness.
+
+---
+
+## Conviction Staking — The Credit Economy
+
+$LOCK is a Token-2022 token (9 decimals). Stake it to earn credits. Use credits to play. No SOL required — the faucet covers gas fees.
+
+```
+Faucet → Mint $LOCK → Stake (1–72 hours) → Earn Credits → Play → Settle → Unstake
+```
+
+**Staking multiplier**: Lock longer, earn more credits. 1 hour = 1.0x, 72 hours = 1.5x (linear). The staking program locks $LOCK in a PDA vault and records the credited amount on-chain. A server-side API verifies the `UserStake` PDA before granting credits — no trust assumptions.
+
+**Settlement**: After a game undelegates, the settlement API reads the final `balances[]` array from the on-chain Table account and atomically adjusts each player's credit balance.
+
+This staking model is the core primitive being explored here. The same mechanism — time-locked conviction unlocking rights within an ecosystem — is the foundation of what [Streamlock](https://streamlock.xyz) is building at the launchpad level. Lock Games is the gaming expression of that idea.
+
+---
+
+## Social Layer — Powered by Tapestry
+
+All player identity and community features run on [Tapestry](https://usetapestry.dev)'s SocialFi API — no custom backend required.
+
+- **Profiles** — Every wallet gets a Tapestry profile (`lockgames` namespace) with username and bio, displayed across game comments, lobby chat, and leaderboards.
+- **Game Comments & Likes** — Each game page has a Tapestry content node. Players can post comments (rate-limited: 3/hour) and like game pages or individual comments.
+- **Lobby Chat** — Real-time lobby chat backed by Tapestry comments, polling every 5 seconds with auto-scroll.
+
+All Tapestry calls are proxied through Next.js API routes to keep the API key server-side:
+
+| Route | Feature |
+|-------|---------|
+| `/api/tapestry/profile` | Profile find/create/update |
+| `/api/tapestry/content` | Content node findOrCreate (in-memory cache) |
+| `/api/tapestry/comments` | Comment CRUD (rate-limited) |
+| `/api/tapestry/likes` | Like/unlike on nodes and comments |
 
 ---
 
@@ -201,6 +179,7 @@ pnpm dev
 ```
 
 ### Environment Variables
+
 | Variable | Description |
 |----------|-------------|
 | `NEXT_PUBLIC_RPC_ENDPOINT` | Solana RPC URL |
@@ -217,12 +196,12 @@ pnpm dev
 
 ## How It All Fits Together
 
-1. **Onboard**: Connect wallet → create a Tapestry profile → hit the faucet for free $LOCK → stake to earn credits
-2. **Socialize**: Chat in the lobby, comment on game pages, like posts — all stored on Tapestry
-3. **Play**: Join a game table (In-Between / Baccarat) or buy lottery tickets with credits
-4. **Game runs on ER**: Host delegates table state to MagicBlock ER. All gameplay is sub-second on the ER validator. VRF provides verifiable randomness for every card and draw.
-5. **Settle**: Game ends → state undelegates back to Solana base layer → settlement API reads on-chain results → credits adjusted
-6. **Cash out**: Unstake $LOCK after the lock period expires
+1. **Onboard** — Connect wallet → create a Tapestry profile → hit the faucet for free $LOCK → stake to earn credits
+2. **Socialize** — Chat in the lobby, comment on game pages, like posts — all stored on Tapestry
+3. **Play** — Join a game table (In-Between / Baccarat) or buy lottery tickets with credits
+4. **Game runs on ER** — Host delegates table state to MagicBlock ER. All gameplay is sub-second. VRF provides verifiable randomness for every card and draw.
+5. **Settle** — Game ends → state undelegates back to Solana base layer → settlement API reads on-chain results → credits adjusted
+6. **Cash out** — Unstake $LOCK after the lock period expires
 
 ---
 

@@ -123,3 +123,6 @@ export const BACCARAT_MIN_BUY_IN = 10_000_000_000; // 10 credits
 // Display decimals for $LOCK token (9 decimals like SOL)
 export const LOCK_TOKEN_DECIMALS = 9;
 
+// Feature flags
+export const BACCARAT_USE_PER = process.env.NEXT_PUBLIC_BACCARAT_USE_PER === "true";
+

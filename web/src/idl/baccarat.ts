@@ -151,6 +151,19 @@ export function deriveDelegationMetadataPda(
 }
 
 // ---------------------------------------------------------------------------
+// Permission PDA derivation (MagicBlock PER)
+// ---------------------------------------------------------------------------
+
+const PERMISSION_PROGRAM_ID = new PublicKey("ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1");
+
+export function derivePermissionPda(account: PublicKey): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("permission:"), account.toBuffer()],
+    PERMISSION_PROGRAM_ID
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Deserialization
 // ---------------------------------------------------------------------------
 

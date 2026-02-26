@@ -134,6 +134,61 @@
       ]
     },
     {
+      "name": "close_permissions",
+      "docs": [
+        "Close permission PDAs to reclaim rent."
+      ],
+      "discriminator": [
+        191,
+        79,
+        119,
+        100,
+        71,
+        157,
+        197,
+        101
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table"
+        },
+        {
+          "name": "round"
+        },
+        {
+          "name": "permission_table",
+          "writable": true
+        },
+        {
+          "name": "permission_round",
+          "writable": true
+        },
+        {
+          "name": "permission_program",
+          "address": "ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1"
+        }
+      ],
+      "args": [
+        {
+          "name": "table_id",
+          "type": "u64"
+        },
+        {
+          "name": "table_bump",
+          "type": "u8"
+        },
+        {
+          "name": "round_bump",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "close_table",
       "docs": [
         "Close the table + round PDAs (reclaim rent). Requires all players settled."
@@ -222,6 +277,112 @@
       "args": [
         {
           "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "create_permission",
+      "docs": [
+        "Create permission PDAs for table + round with all players as members.",
+        "Called after start_game, before delegate_per."
+      ],
+      "discriminator": [
+        190,
+        182,
+        26,
+        164,
+        156,
+        221,
+        8,
+        0
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "table_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "table_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "permission_table",
+          "writable": true
+        },
+        {
+          "name": "permission_round",
+          "writable": true
+        },
+        {
+          "name": "permission_program",
+          "address": "ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "table_id",
           "type": "u64"
         }
       ]
@@ -425,6 +586,147 @@
       "args": [
         {
           "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "delegate_per",
+      "docs": [
+        "Delegate both PDAs to TEE via Permission Program."
+      ],
+      "discriminator": [
+        238,
+        128,
+        89,
+        193,
+        235,
+        123,
+        55,
+        97
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "table_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "table_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "permission_table",
+          "writable": true
+        },
+        {
+          "name": "permission_round",
+          "writable": true
+        },
+        {
+          "name": "buffer_table",
+          "writable": true
+        },
+        {
+          "name": "delegation_record_table",
+          "writable": true
+        },
+        {
+          "name": "delegation_metadata_table",
+          "writable": true
+        },
+        {
+          "name": "buffer_round",
+          "writable": true
+        },
+        {
+          "name": "delegation_record_round",
+          "writable": true
+        },
+        {
+          "name": "delegation_metadata_round",
+          "writable": true
+        },
+        {
+          "name": "permission_program",
+          "address": "ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1"
+        },
+        {
+          "name": "owner_program",
+          "address": "AFmWzwWCUKECKbA8cc8U51RwetfLkZNhE5tPjJJGLsBG"
+        },
+        {
+          "name": "delegation_program"
+        },
+        {
+          "name": "validator"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "table_id",
           "type": "u64"
         }
       ]
@@ -1566,6 +1868,116 @@
       "args": [
         {
           "name": "_table_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "undelegate_per",
+      "docs": [
+        "Commit and undelegate both PDAs from PER back to base layer."
+      ],
+      "discriminator": [
+        23,
+        233,
+        165,
+        52,
+        204,
+        28,
+        144,
+        200
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "table_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  99,
+                  99,
+                  97,
+                  114,
+                  97,
+                  116,
+                  95,
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "table_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "permission_table",
+          "writable": true
+        },
+        {
+          "name": "permission_round",
+          "writable": true
+        },
+        {
+          "name": "permission_program",
+          "address": "ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1"
+        },
+        {
+          "name": "magic_program"
+        },
+        {
+          "name": "magic_context",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "table_id",
           "type": "u64"
         }
       ]

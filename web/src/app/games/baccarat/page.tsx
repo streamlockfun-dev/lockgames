@@ -59,8 +59,9 @@ export default function BaccaratPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-bg-dark">
-          <LoadingSpinner />
+        <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-bg-dark">
+          <LoadingSpinner size="lg" />
+          <p className="text-sm text-text-muted">Loading Baccarat...</p>
         </div>
       }
     >
@@ -182,6 +183,18 @@ function BaccaratContent() {
             <h1 className="font-[var(--font-space-grotesk)] text-xl font-bold text-text-primary">
               Baccarat
             </h1>
+            {view === "table" && (
+              <span
+                className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  game.usePer
+                    ? "bg-green-win/20 text-green-win border border-green-win/40"
+                    : "bg-gold-primary/10 text-gold-primary border border-gold-primary/30"
+                }`}
+                title={game.usePer ? "Private Ephemeral Rollup (TEE)" : "Ephemeral Rollup"}
+              >
+                {game.usePer ? "PER" : "ER"}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <button
@@ -246,8 +259,9 @@ function BaccaratContent() {
             </div>
 
             {lobby.loading ? (
-              <div className="flex justify-center py-12">
+              <div className="flex flex-col items-center justify-center gap-3 py-12">
                 <LoadingSpinner />
+                <p className="text-sm text-text-muted">Loading tables...</p>
               </div>
             ) : (
               <TableLobby
@@ -288,12 +302,28 @@ function BaccaratContent() {
         {view === "table" && (
           <div className="space-y-6">
             {game.loading ? (
-              <div className="flex justify-center py-12">
+              <div className="flex flex-col items-center justify-center gap-3 py-12">
                 <LoadingSpinner />
+                <p className="text-sm text-text-muted">Loading table...</p>
+                <p className="text-xs text-text-muted/60">
+                  Taking too long?{" "}
+                  <button
+                    onClick={() => window.location.reload()}
+                    className="text-gold-primary underline underline-offset-2 hover:text-gold-light"
+                  >
+                    Refresh the page
+                  </button>
+                </p>
               </div>
             ) : !game.table ? (
               <div className="rounded-xl border border-border bg-bg-card p-12 text-center">
                 <p className="text-text-muted">Table not found</p>
+                <button
+                  onClick={handleBackToLobby}
+                  className="mt-3 text-sm text-gold-primary underline underline-offset-2 hover:text-gold-light"
+                >
+                  Back to Lobby
+                </button>
               </div>
             ) : (
               <>
@@ -468,9 +498,12 @@ function BaccaratContent() {
                             </button>
                           </>
                         ) : (
-                          <p className="text-xs text-text-muted animate-pulse">
-                            Waiting for the host to delegate the table...
-                          </p>
+                          <div className="flex items-center justify-center gap-2">
+                            <LoadingSpinner size="sm" />
+                            <p className="text-xs text-text-muted">
+                              Waiting for the host to delegate the table...
+                            </p>
+                          </div>
                         )}
                       </div>
                     )}
@@ -519,9 +552,12 @@ function BaccaratContent() {
                           )}
 
                           {!myHand && (
-                            <p className="text-sm text-text-muted animate-pulse">
-                              Waiting for all players to place their bets...
-                            </p>
+                            <div className="flex items-center justify-center gap-2">
+                              <LoadingSpinner size="sm" />
+                              <p className="text-sm text-text-muted">
+                                Waiting for all players to place their bets...
+                              </p>
+                            </div>
                           )}
                         </div>
 
@@ -552,9 +588,23 @@ function BaccaratContent() {
                           currentPlayerKey={publicKey}
                           phase={game.phase}
                         />
-                        <p className="text-center text-sm text-gold-primary animate-pulse">
-                          Dealing cards...
-                        </p>
+                        <div className="text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <LoadingSpinner size="sm" />
+                            <p className="text-sm text-gold-primary">
+                              Dealing cards via VRF...
+                            </p>
+                          </div>
+                          <p className="mt-2 text-xs text-text-muted/60">
+                            Stuck?{" "}
+                            <button
+                              onClick={() => window.location.reload()}
+                              className="text-gold-primary underline underline-offset-2 hover:text-gold-light"
+                            >
+                              Refresh the page
+                            </button>
+                          </p>
+                        </div>
                       </div>
                     )}
 
@@ -586,9 +636,12 @@ function BaccaratContent() {
 
                         {!myHand && (
                           <div className="rounded-xl border border-border bg-bg-card p-6 text-center">
-                            <p className="text-sm text-text-muted">
-                              Players are making their decisions...
-                            </p>
+                            <div className="flex items-center justify-center gap-2">
+                              <LoadingSpinner size="sm" />
+                              <p className="text-sm text-text-muted">
+                                Players are making their decisions...
+                              </p>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -604,9 +657,23 @@ function BaccaratContent() {
                           currentPlayerKey={publicKey}
                           phase={game.phase}
                         />
-                        <p className="text-center text-sm text-gold-primary animate-pulse">
-                          Dealer is drawing...
-                        </p>
+                        <div className="text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <LoadingSpinner size="sm" />
+                            <p className="text-sm text-gold-primary">
+                              Dealer is drawing via VRF...
+                            </p>
+                          </div>
+                          <p className="mt-2 text-xs text-text-muted/60">
+                            Stuck?{" "}
+                            <button
+                              onClick={() => window.location.reload()}
+                              className="text-gold-primary underline underline-offset-2 hover:text-gold-light"
+                            >
+                              Refresh the page
+                            </button>
+                          </p>
+                        </div>
                       </div>
                     )}
 
@@ -620,9 +687,12 @@ function BaccaratContent() {
                           currentPlayerKey={publicKey}
                           phase={game.phase}
                         />
-                        <p className="text-center text-sm text-gold-primary animate-pulse">
-                          Revealing all hands...
-                        </p>
+                        <div className="flex items-center justify-center gap-2">
+                          <LoadingSpinner size="sm" />
+                          <p className="text-sm text-gold-primary">
+                            Revealing all hands...
+                          </p>
+                        </div>
                       </div>
                     )}
 

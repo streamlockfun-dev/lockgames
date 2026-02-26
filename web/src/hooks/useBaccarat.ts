@@ -16,7 +16,10 @@ import {
   BACCARAT_MIN_BUY_IN,
   LOCK_TOKEN_DECIMALS,
   DELEGATION_PROGRAM_ID,
+  PERMISSION_PROGRAM_ID,
+  BACCARAT_USE_PER,
   getErValidator,
+  ER_VALIDATORS,
 } from "@/constants";
 import {
   BaccaratTable,
@@ -34,9 +37,12 @@ import {
   deriveDelegateBufferPda,
   deriveDelegationRecordPda,
   deriveDelegationMetadataPda,
+  derivePermissionPda,
   parseBaccaratTable,
   parseBaccaratRound,
 } from "@/idl/baccarat";
+import { useTeeAuth } from "@/hooks/useTeeAuth";
+import { getTeeValidatorPubkey } from "@/lib/magicblock";
 import { baccaratHandScore, isNatural, deriveCardRank } from "@/lib/cardUtils";
 import { showTxSuccess, showTxError } from "@/components/shared/TransactionToast";
 import { notifyCreditsChanged } from "@/hooks/useCredits";
@@ -56,18 +62,6 @@ function deriveProgramIdentityPda(programId: PublicKey): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
     [Buffer.from("identity")],
     programId
-  );
-}
-
-// ---------------------------------------------------------------------------
-// ER connection helper
-// ---------------------------------------------------------------------------
-
-function useErConnection(): Connection {
-  const erValidator = getErValidator();
-  return useMemo(
-    () => new Connection(erValidator.endpoint, "confirmed"),
-    [erValidator.endpoint]
   );
 }
 
@@ -228,6 +222,16 @@ export function useBaccaratLobby() {
   const { connection } = useConnection();
   const { publicKey, sendTransaction, connected } = useWallet();
 
+  // Separate connection for getProgramAccounts that won't retry on 429
+  const lobbyConnection = useMemo(
+    () =>
+      new Connection(connection.rpcEndpoint, {
+        commitment: "confirmed",
+        disableRetryOnRateLimit: true,
+      }),
+    [connection.rpcEndpoint]
+  );
+
   const [state, setState] = useState<BaccaratLobbyState>({
     tables: [],
     loading: true,
@@ -244,7 +248,7 @@ export function useBaccaratLobby() {
     }
 
     try {
-      const accounts = await connection.getProgramAccounts(BACCARAT_PROGRAM_ID, {
+      const accounts = await lobbyConnection.getProgramAccounts(BACCARAT_PROGRAM_ID, {
         filters: [
           {
             memcmp: {
@@ -289,9 +293,10 @@ export function useBaccaratLobby() {
       setState((s) => ({ ...s, tables, loading: false }));
     } catch (err) {
       console.error("Failed to fetch baccarat tables:", err);
-      setState((s) => ({ ...s, tables: getMockTables(publicKey), loading: false }));
+      // On 429 or other errors, keep previously loaded tables (don't replace with mocks)
+      setState((s) => ({ ...s, loading: false }));
     }
-  }, [connection, isProgramDeployed, publicKey]);
+  }, [lobbyConnection, isProgramDeployed, publicKey]);
 
   useEffect(() => {
     fetchTables();
@@ -458,7 +463,7 @@ export interface BaccaratGameState {
 
 export function useBaccaratTable(tableId: bigint | null) {
   const { connection } = useConnection();
-  const erConnection = useErConnection();
+  const { connection: perConnection, usePer, fallbackToEr, error: teeError } = useTeeAuth(tableId !== null);
   const { publicKey, sendTransaction, signTransaction, connected } = useWallet();
 
   const [state, setState] = useState<BaccaratGameState>({
@@ -476,6 +481,10 @@ export function useBaccaratTable(tableId: bigint | null) {
   const actionInProgressRef = useRef(false);
   const isProgramDeployed = !BACCARAT_PROGRAM_ID.equals(PublicKey.default);
 
+  // Store perConnection in a ref so fetchState doesn't re-create when token changes
+  const perConnectionRef = useRef(perConnection);
+  perConnectionRef.current = perConnection;
+
   // Sign locally then send raw tx via a specific connection (needed for ER)
   const signAndSendRaw = useCallback(async (tx: Transaction, conn: Connection): Promise<string> => {
     if (!signTransaction || !publicKey) throw new Error("Wallet does not support signing");
@@ -487,6 +496,28 @@ export function useBaccaratTable(tableId: bigint | null) {
     await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
     return sig;
   }, [signTransaction, publicKey]);
+
+  // Sign+send with automatic fallback to ER on connection/network errors
+  const signAndSendWithFallback = useCallback(async (tx: Transaction, conn: Connection): Promise<string> => {
+    try {
+      return await signAndSendRaw(tx, conn);
+    } catch (err: any) {
+      const isNetworkError =
+        err?.message?.includes("fetch") ||
+        err?.message?.includes("network") ||
+        err?.message?.includes("timeout") ||
+        err?.message?.includes("ECONNREFUSED") ||
+        err?.message?.includes("503") ||
+        err?.message?.includes("502");
+      if (isNetworkError && usePer) {
+        console.warn("[baccarat] Connection error, falling back to ER and retrying", err);
+        fallbackToEr();
+        const erConn = new Connection(getErValidator().endpoint, "confirmed");
+        return await signAndSendRaw(tx, erConn);
+      }
+      throw err;
+    }
+  }, [signAndSendRaw, usePer, fallbackToEr]);
 
   // Check if a PDA is delegated
   const checkDelegated = useCallback(async (tablePda: PublicKey): Promise<boolean> => {
@@ -537,9 +568,9 @@ export function useBaccaratTable(tableId: bigint | null) {
     try {
       const [tablePda] = deriveBaccaratTablePda(tableId, BACCARAT_PROGRAM_ID);
 
-      // Check if delegated — if so, read from ER connection
+      // Check if delegated — if so, read from ER connection (use ref to avoid dep churn)
       const delegated = await checkDelegated(tablePda);
-      const conn = delegated ? erConnection : connection;
+      const conn = delegated ? perConnectionRef.current : connection;
       console.log("[baccarat fetchState] reading from", delegated ? "ER" : "base layer");
 
       const tableAccount = await conn.getAccountInfo(tablePda);
@@ -593,7 +624,7 @@ export function useBaccaratTable(tableId: bigint | null) {
       console.error("Failed to fetch baccarat state:", err);
       setState((s) => ({ ...s, loading: false }));
     }
-  }, [tableId, connection, erConnection, publicKey, isProgramDeployed, checkDelegated]);
+  }, [tableId, connection, publicKey, isProgramDeployed, checkDelegated]);
 
   // Initial fetch + polling
   useEffect(() => {
@@ -606,58 +637,149 @@ export function useBaccaratTable(tableId: bigint | null) {
   }, [fetchState, isProgramDeployed, tableId]);
 
   // -----------------------------------------------------------------------
-  // Delegate table + round PDAs to ER
+  // Delegate table + round PDAs — dual-path (PER or ER)
   // -----------------------------------------------------------------------
+  const delegateErPath = useCallback(async () => {
+    if (!publicKey || !tableId) return;
+
+    const [tablePda] = deriveBaccaratTablePda(tableId, BACCARAT_PROGRAM_ID);
+    const [roundPda] = deriveBaccaratRoundPda(tableId, BACCARAT_PROGRAM_ID);
+    const erValidator = getErValidator();
+
+    const [bufferTable] = deriveDelegateBufferPda(tablePda, BACCARAT_PROGRAM_ID);
+    const [delegationRecordTable] = deriveDelegationRecordPda(tablePda);
+    const [delegationMetadataTable] = deriveDelegationMetadataPda(tablePda);
+
+    const [bufferRound] = deriveDelegateBufferPda(roundPda, BACCARAT_PROGRAM_ID);
+    const [delegationRecordRound] = deriveDelegationRecordPda(roundPda);
+    const [delegationMetadataRound] = deriveDelegationMetadataPda(roundPda);
+
+    const delegateIx = new TransactionInstruction({
+      programId: BACCARAT_PROGRAM_ID,
+      keys: [
+        { pubkey: publicKey, isSigner: true, isWritable: true },
+        { pubkey: bufferTable, isSigner: false, isWritable: true },
+        { pubkey: delegationRecordTable, isSigner: false, isWritable: true },
+        { pubkey: delegationMetadataTable, isSigner: false, isWritable: true },
+        { pubkey: tablePda, isSigner: false, isWritable: true },
+        { pubkey: bufferRound, isSigner: false, isWritable: true },
+        { pubkey: delegationRecordRound, isSigner: false, isWritable: true },
+        { pubkey: delegationMetadataRound, isSigner: false, isWritable: true },
+        { pubkey: roundPda, isSigner: false, isWritable: true },
+        { pubkey: BACCARAT_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: DELEGATION_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.concat([
+        getDiscriminator("delegate_table"),
+        encodeBigUint64LE(tableId),
+      ]),
+    });
+
+    delegateIx.keys.push({
+      pubkey: erValidator.pubkey,
+      isSigner: false,
+      isWritable: false,
+    });
+
+    const delegateTx = new Transaction().add(delegateIx);
+    const delegateSig = await sendTransaction(delegateTx, connection);
+    await connection.confirmTransaction(delegateSig, "confirmed");
+    console.log("[baccarat] delegate_table (ER) tx:", delegateSig);
+    showTxSuccess(delegateSig, "Table delegated to ER!");
+  }, [publicKey, tableId, connection, sendTransaction]);
+
+  const delegatePerPath = useCallback(async () => {
+    if (!publicKey || !tableId) return;
+
+    const [tablePda] = deriveBaccaratTablePda(tableId, BACCARAT_PROGRAM_ID);
+    const [roundPda] = deriveBaccaratRoundPda(tableId, BACCARAT_PROGRAM_ID);
+    const [permissionTable] = derivePermissionPda(tablePda);
+    const [permissionRound] = derivePermissionPda(roundPda);
+    const teeValidator = getTeeValidatorPubkey();
+
+    // Step 1: create_permission (base layer)
+    const createPermIx = new TransactionInstruction({
+      programId: BACCARAT_PROGRAM_ID,
+      keys: [
+        { pubkey: publicKey, isSigner: true, isWritable: true },
+        { pubkey: tablePda, isSigner: false, isWritable: false },
+        { pubkey: roundPda, isSigner: false, isWritable: false },
+        { pubkey: permissionTable, isSigner: false, isWritable: true },
+        { pubkey: permissionRound, isSigner: false, isWritable: true },
+        { pubkey: PERMISSION_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.concat([
+        getDiscriminator("create_permission"),
+        encodeBigUint64LE(tableId),
+      ]),
+    });
+
+    const createPermTx = new Transaction().add(createPermIx);
+    const createSig = await sendTransaction(createPermTx, connection);
+    await connection.confirmTransaction(createSig, "confirmed");
+    console.log("[baccarat] create_permission tx:", createSig);
+
+    // Step 2: delegate_per (base layer, targeting TEE validator)
+    // Delegation PDAs derived from permission PDAs
+    const [bufferTable] = deriveDelegateBufferPda(permissionTable, PERMISSION_PROGRAM_ID);
+    const [delegationRecordTable] = deriveDelegationRecordPda(permissionTable);
+    const [delegationMetadataTable] = deriveDelegationMetadataPda(permissionTable);
+    const [bufferRound] = deriveDelegateBufferPda(permissionRound, PERMISSION_PROGRAM_ID);
+    const [delegationRecordRound] = deriveDelegationRecordPda(permissionRound);
+    const [delegationMetadataRound] = deriveDelegationMetadataPda(permissionRound);
+
+    const delegatePerIx = new TransactionInstruction({
+      programId: BACCARAT_PROGRAM_ID,
+      keys: [
+        { pubkey: publicKey, isSigner: true, isWritable: true },
+        { pubkey: tablePda, isSigner: false, isWritable: true },
+        { pubkey: roundPda, isSigner: false, isWritable: true },
+        { pubkey: permissionTable, isSigner: false, isWritable: true },
+        { pubkey: permissionRound, isSigner: false, isWritable: true },
+        { pubkey: bufferTable, isSigner: false, isWritable: true },
+        { pubkey: delegationRecordTable, isSigner: false, isWritable: true },
+        { pubkey: delegationMetadataTable, isSigner: false, isWritable: true },
+        { pubkey: bufferRound, isSigner: false, isWritable: true },
+        { pubkey: delegationRecordRound, isSigner: false, isWritable: true },
+        { pubkey: delegationMetadataRound, isSigner: false, isWritable: true },
+        { pubkey: PERMISSION_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: BACCARAT_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: DELEGATION_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: teeValidator, isSigner: false, isWritable: false },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.concat([
+        getDiscriminator("delegate_per"),
+        encodeBigUint64LE(tableId),
+      ]),
+    });
+
+    const delegatePerTx = new Transaction().add(delegatePerIx);
+    const delegateSig = await sendTransaction(delegatePerTx, connection);
+    await connection.confirmTransaction(delegateSig, "confirmed");
+    console.log("[baccarat] delegate_per tx:", delegateSig);
+    showTxSuccess(delegateSig, "Table delegated to PER (TEE)!");
+  }, [publicKey, tableId, connection, sendTransaction]);
+
   const delegateTable = useCallback(async () => {
     if (!publicKey || !connected || !tableId) return;
     if (!isProgramDeployed) return;
 
     try {
-      const [tablePda] = deriveBaccaratTablePda(tableId, BACCARAT_PROGRAM_ID);
-      const [roundPda] = deriveBaccaratRoundPda(tableId, BACCARAT_PROGRAM_ID);
-      const erValidator = getErValidator();
-
-      const [bufferTable] = deriveDelegateBufferPda(tablePda, BACCARAT_PROGRAM_ID);
-      const [delegationRecordTable] = deriveDelegationRecordPda(tablePda);
-      const [delegationMetadataTable] = deriveDelegationMetadataPda(tablePda);
-
-      const [bufferRound] = deriveDelegateBufferPda(roundPda, BACCARAT_PROGRAM_ID);
-      const [delegationRecordRound] = deriveDelegationRecordPda(roundPda);
-      const [delegationMetadataRound] = deriveDelegationMetadataPda(roundPda);
-
-      const delegateIx = new TransactionInstruction({
-        programId: BACCARAT_PROGRAM_ID,
-        keys: [
-          { pubkey: publicKey, isSigner: true, isWritable: true },
-          { pubkey: bufferTable, isSigner: false, isWritable: true },
-          { pubkey: delegationRecordTable, isSigner: false, isWritable: true },
-          { pubkey: delegationMetadataTable, isSigner: false, isWritable: true },
-          { pubkey: tablePda, isSigner: false, isWritable: true },
-          { pubkey: bufferRound, isSigner: false, isWritable: true },
-          { pubkey: delegationRecordRound, isSigner: false, isWritable: true },
-          { pubkey: delegationMetadataRound, isSigner: false, isWritable: true },
-          { pubkey: roundPda, isSigner: false, isWritable: true },
-          { pubkey: BACCARAT_PROGRAM_ID, isSigner: false, isWritable: false },
-          { pubkey: DELEGATION_PROGRAM_ID, isSigner: false, isWritable: false },
-          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-        ],
-        data: Buffer.concat([
-          getDiscriminator("delegate_table"),
-          encodeBigUint64LE(tableId),
-        ]),
-      });
-
-      delegateIx.keys.push({
-        pubkey: erValidator.pubkey,
-        isSigner: false,
-        isWritable: false,
-      });
-
-      const delegateTx = new Transaction().add(delegateIx);
-      const delegateSig = await sendTransaction(delegateTx, connection);
-      await connection.confirmTransaction(delegateSig, "confirmed");
-      console.log("[baccarat] delegate_table tx:", delegateSig);
-      showTxSuccess(delegateSig, "Table delegated to ER!");
+      if (usePer) {
+        try {
+          await delegatePerPath();
+        } catch (perErr) {
+          console.error("[baccarat] PER delegation failed, falling back to ER:", perErr);
+          showTxError(perErr);
+          fallbackToEr();
+          await delegateErPath();
+        }
+      } else {
+        await delegateErPath();
+      }
 
       setState((s) => ({ ...s, isDelegated: true, needsDelegation: false }));
       await fetchState();
@@ -665,7 +787,7 @@ export function useBaccaratTable(tableId: bigint | null) {
       showTxError(err);
       setState((s) => ({ ...s, needsDelegation: true }));
     }
-  }, [publicKey, connected, connection, sendTransaction, tableId, isProgramDeployed, fetchState]);
+  }, [publicKey, connected, tableId, isProgramDeployed, usePer, delegatePerPath, delegateErPath, fallbackToEr, fetchState]);
 
   // -----------------------------------------------------------------------
   // Start game — base layer: start_game + delegate to ER
@@ -783,7 +905,7 @@ export function useBaccaratTable(tableId: bigint | null) {
       });
 
       const tx = new Transaction().add(ix);
-      const sig = await signAndSendRaw(tx, erConnection);
+      const sig = await signAndSendRaw(tx, perConnection);
       showTxSuccess(sig, "Round started! Place your bets.", true);
       await fetchState();
     } catch (err) {
@@ -791,7 +913,7 @@ export function useBaccaratTable(tableId: bigint | null) {
     } finally {
       actionInProgressRef.current = false;
     }
-  }, [state.table, state.isDelegated, publicKey, erConnection, signAndSendRaw, tableId, isProgramDeployed, fetchState]);
+  }, [state.table, state.isDelegated, publicKey, perConnection, signAndSendRaw, tableId, isProgramDeployed, fetchState]);
 
   // -----------------------------------------------------------------------
   // Place bet (ER) — during Betting phase
@@ -845,7 +967,7 @@ export function useBaccaratTable(tableId: bigint | null) {
       });
 
       const tx = new Transaction().add(ix);
-      const sig = await signAndSendRaw(tx, erConnection);
+      const sig = await signAndSendRaw(tx, perConnection);
       showTxSuccess(sig, "Bet placed!", true);
       await fetchState();
     } catch (err) {
@@ -853,7 +975,7 @@ export function useBaccaratTable(tableId: bigint | null) {
     } finally {
       actionInProgressRef.current = false;
     }
-  }, [publicKey, tableId, state.round, state.phase, state.isDelegated, erConnection, signAndSendRaw, isProgramDeployed, fetchState]);
+  }, [publicKey, tableId, state.round, state.phase, state.isDelegated, perConnection, signAndSendRaw, isProgramDeployed, fetchState]);
 
   // -----------------------------------------------------------------------
   // Deal cards (ER) — host triggers after all bets placed
@@ -944,7 +1066,7 @@ export function useBaccaratTable(tableId: bigint | null) {
       });
 
       const tx = new Transaction().add(ix);
-      const sig = await signAndSendRaw(tx, erConnection);
+      const sig = await signAndSendRaw(tx, perConnection);
       showTxSuccess(sig, "Dealing cards...", true);
       await fetchState();
     } catch (err) {
@@ -952,7 +1074,7 @@ export function useBaccaratTable(tableId: bigint | null) {
     } finally {
       actionInProgressRef.current = false;
     }
-  }, [publicKey, tableId, state.round, state.phase, state.isDelegated, erConnection, signAndSendRaw, isProgramDeployed, fetchState]);
+  }, [publicKey, tableId, state.round, state.phase, state.isDelegated, perConnection, signAndSendRaw, isProgramDeployed, fetchState]);
 
   // -----------------------------------------------------------------------
   // Player decide — Draw or Stand (ER)
@@ -1049,7 +1171,7 @@ export function useBaccaratTable(tableId: bigint | null) {
         });
 
         const tx = new Transaction().add(ix);
-        const sig = await signAndSendRaw(tx, erConnection);
+        const sig = await signAndSendRaw(tx, perConnection);
         showTxSuccess(sig, action === PlayerAction.Draw ? "Drawing third card..." : "Standing!", true);
         await fetchState();
       } catch (err) {
@@ -1058,7 +1180,7 @@ export function useBaccaratTable(tableId: bigint | null) {
         actionInProgressRef.current = false;
       }
     },
-    [publicKey, tableId, state.round, state.phase, state.isDelegated, erConnection, signAndSendRaw, isProgramDeployed, fetchState]
+    [publicKey, tableId, state.round, state.phase, state.isDelegated, perConnection, signAndSendRaw, isProgramDeployed, fetchState]
   );
 
   // -----------------------------------------------------------------------
@@ -1101,7 +1223,7 @@ export function useBaccaratTable(tableId: bigint | null) {
       });
 
       const tx = new Transaction().add(ix);
-      const sig = await signAndSendRaw(tx, erConnection);
+      const sig = await signAndSendRaw(tx, perConnection);
       showTxSuccess(sig, "Dealer drawing third card...", true);
       await fetchState();
     } catch (err) {
@@ -1109,7 +1231,7 @@ export function useBaccaratTable(tableId: bigint | null) {
     } finally {
       actionInProgressRef.current = false;
     }
-  }, [publicKey, tableId, state.phase, state.isDelegated, erConnection, signAndSendRaw, isProgramDeployed, fetchState]);
+  }, [publicKey, tableId, state.phase, state.isDelegated, perConnection, signAndSendRaw, isProgramDeployed, fetchState]);
 
   // Auto-trigger dealer draw when phase transitions to DealerTurn
   useEffect(() => {
@@ -1214,10 +1336,10 @@ export function useBaccaratTable(tableId: bigint | null) {
         ]),
       });
 
-      const conn = state.isDelegated ? erConnection : connection;
+      const conn = state.isDelegated ? perConnection : connection;
       const tx = new Transaction().add(ix);
       const sig = state.isDelegated
-        ? await signAndSendRaw(tx, erConnection)
+        ? await signAndSendRaw(tx, perConnection)
         : await sendTransaction(tx, connection);
       if (!state.isDelegated) await connection.confirmTransaction(sig, "confirmed");
       showTxSuccess(sig, "Ready for next round!", state.isDelegated);
@@ -1227,10 +1349,10 @@ export function useBaccaratTable(tableId: bigint | null) {
     } finally {
       actionInProgressRef.current = false;
     }
-  }, [state.phase, state.isDelegated, publicKey, connection, erConnection, sendTransaction, signAndSendRaw, tableId, isProgramDeployed, fetchState]);
+  }, [state.phase, state.isDelegated, publicKey, connection, perConnection, sendTransaction, signAndSendRaw, tableId, isProgramDeployed, fetchState]);
 
   // -----------------------------------------------------------------------
-  // Undelegate + settle all
+  // Undelegate + settle all — dual-path (PER or ER)
   // -----------------------------------------------------------------------
   const undelegateAndSettleAll = useCallback(async () => {
     if (!publicKey || !tableId) return;
@@ -1243,25 +1365,55 @@ export function useBaccaratTable(tableId: bigint | null) {
       const MAGIC_PROGRAM_ADDRESS = new PublicKey("Magic11111111111111111111111111111111111111");
       const MAGIC_CONTEXT_ADDRESS = new PublicKey("MagicContext1111111111111111111111111111111");
 
-      const undelegateIx = new TransactionInstruction({
-        programId: BACCARAT_PROGRAM_ID,
-        keys: [
-          { pubkey: publicKey, isSigner: true, isWritable: true },
-          { pubkey: tablePda, isSigner: false, isWritable: true },
-          { pubkey: roundPda, isSigner: false, isWritable: true },
-          { pubkey: MAGIC_PROGRAM_ADDRESS, isSigner: false, isWritable: false },
-          { pubkey: MAGIC_CONTEXT_ADDRESS, isSigner: false, isWritable: true },
-        ],
-        data: Buffer.concat([
-          getDiscriminator("undelegate_table"),
-          encodeBigUint64LE(tableId),
-        ]),
-      });
+      if (usePer) {
+        // PER path: undelegate_per via Permission Program
+        const [permissionTable] = derivePermissionPda(tablePda);
+        const [permissionRound] = derivePermissionPda(roundPda);
 
-      const undelegateTx = new Transaction().add(undelegateIx);
-      undelegateSig = await signAndSendRaw(undelegateTx, erConnection);
-      console.log("[baccarat settle] undelegate_table tx:", undelegateSig);
-      showTxSuccess(undelegateSig, "undelegate_table — UNDELEGATION TX");
+        const undelegatePerIx = new TransactionInstruction({
+          programId: BACCARAT_PROGRAM_ID,
+          keys: [
+            { pubkey: publicKey, isSigner: true, isWritable: true },
+            { pubkey: tablePda, isSigner: false, isWritable: true },
+            { pubkey: roundPda, isSigner: false, isWritable: true },
+            { pubkey: permissionTable, isSigner: false, isWritable: true },
+            { pubkey: permissionRound, isSigner: false, isWritable: true },
+            { pubkey: PERMISSION_PROGRAM_ID, isSigner: false, isWritable: false },
+            { pubkey: MAGIC_PROGRAM_ADDRESS, isSigner: false, isWritable: false },
+            { pubkey: MAGIC_CONTEXT_ADDRESS, isSigner: false, isWritable: true },
+          ],
+          data: Buffer.concat([
+            getDiscriminator("undelegate_per"),
+            encodeBigUint64LE(tableId),
+          ]),
+        });
+
+        const undelegateTx = new Transaction().add(undelegatePerIx);
+        undelegateSig = await signAndSendRaw(undelegateTx, perConnection);
+        console.log("[baccarat settle] undelegate_per tx:", undelegateSig);
+        showTxSuccess(undelegateSig, "undelegate_per — UNDELEGATION TX (PER)");
+      } else {
+        // ER path: standard undelegate_table
+        const undelegateIx = new TransactionInstruction({
+          programId: BACCARAT_PROGRAM_ID,
+          keys: [
+            { pubkey: publicKey, isSigner: true, isWritable: true },
+            { pubkey: tablePda, isSigner: false, isWritable: true },
+            { pubkey: roundPda, isSigner: false, isWritable: true },
+            { pubkey: MAGIC_PROGRAM_ADDRESS, isSigner: false, isWritable: false },
+            { pubkey: MAGIC_CONTEXT_ADDRESS, isSigner: false, isWritable: true },
+          ],
+          data: Buffer.concat([
+            getDiscriminator("undelegate_table"),
+            encodeBigUint64LE(tableId),
+          ]),
+        });
+
+        const undelegateTx = new Transaction().add(undelegateIx);
+        undelegateSig = await signAndSendRaw(undelegateTx, perConnection);
+        console.log("[baccarat settle] undelegate_table tx:", undelegateSig);
+        showTxSuccess(undelegateSig, "undelegate_table — UNDELEGATION TX");
+      }
 
       await new Promise((r) => setTimeout(r, 3000));
       setState((s) => ({ ...s, isDelegated: false }));
@@ -1270,12 +1422,54 @@ export function useBaccaratTable(tableId: bigint | null) {
     // Settle all players via API
     await settleCredits(publicKey.toBase58(), tableId.toString());
 
+    // Optionally close permission PDAs after PER settle
+    if (usePer && state.isDelegated) {
+      try {
+        const [permissionTable] = derivePermissionPda(tablePda);
+        const [permissionRound] = derivePermissionPda(roundPda);
+
+        // Fetch bumps from base layer (table/round may still exist)
+        const tableAccount = await connection.getAccountInfo(tablePda);
+        const roundAccount = await connection.getAccountInfo(roundPda);
+
+        if (tableAccount && roundAccount) {
+          const table = parseBaccaratTable(tableAccount.data as Buffer);
+          const round = parseBaccaratRound(roundAccount.data as Buffer);
+
+          const closePermIx = new TransactionInstruction({
+            programId: BACCARAT_PROGRAM_ID,
+            keys: [
+              { pubkey: publicKey, isSigner: true, isWritable: true },
+              { pubkey: tablePda, isSigner: false, isWritable: false },
+              { pubkey: roundPda, isSigner: false, isWritable: false },
+              { pubkey: permissionTable, isSigner: false, isWritable: true },
+              { pubkey: permissionRound, isSigner: false, isWritable: true },
+              { pubkey: PERMISSION_PROGRAM_ID, isSigner: false, isWritable: false },
+            ],
+            data: Buffer.concat([
+              getDiscriminator("close_permissions"),
+              encodeBigUint64LE(tableId),
+              Buffer.from([table.bump]),
+              Buffer.from([round.bump]),
+            ]),
+          });
+
+          const closePermTx = new Transaction().add(closePermIx);
+          const closeSig = await sendTransaction(closePermTx, connection);
+          await connection.confirmTransaction(closeSig, "confirmed");
+          console.log("[baccarat settle] close_permissions tx:", closeSig);
+        }
+      } catch (closeErr) {
+        console.warn("[baccarat] close_permissions failed (non-critical):", closeErr);
+      }
+    }
+
     const settleSig = undelegateSig ?? "settled-via-api";
     console.log("[baccarat settle] Credits settled for all players via API");
     showTxSuccess("settle-complete", "settle — Credits settled for all players");
     setState((s) => ({ ...s, settleSignature: settleSig }));
     await fetchState();
-  }, [publicKey, tableId, erConnection, signAndSendRaw, state.isDelegated, fetchState]);
+  }, [publicKey, tableId, perConnection, connection, sendTransaction, signAndSendRaw, state.isDelegated, usePer, fetchState]);
 
   // -----------------------------------------------------------------------
   // Finish game (ER) + undelegate + settle
@@ -1322,7 +1516,7 @@ export function useBaccaratTable(tableId: bigint | null) {
 
       const tx = new Transaction().add(finishIx);
       const sig = state.isDelegated
-        ? await signAndSendRaw(tx, erConnection)
+        ? await signAndSendRaw(tx, perConnection)
         : await sendTransaction(tx, connection);
       if (!state.isDelegated) await connection.confirmTransaction(sig, "confirmed");
       console.log("[baccarat] finish_game tx:", sig);
@@ -1335,7 +1529,7 @@ export function useBaccaratTable(tableId: bigint | null) {
     } finally {
       setState((s) => ({ ...s, settling: false }));
     }
-  }, [publicKey, connected, connection, erConnection, sendTransaction, signAndSendRaw, tableId, state.table, state.isDelegated, isProgramDeployed, undelegateAndSettleAll]);
+  }, [publicKey, connected, connection, perConnection, sendTransaction, signAndSendRaw, tableId, state.table, state.isDelegated, isProgramDeployed, undelegateAndSettleAll]);
 
   // Cash out — for Finished screen (pot==0 auto-finish)
   const cashOut = useCallback(async () => {
@@ -1368,8 +1562,28 @@ export function useBaccaratTable(tableId: bigint | null) {
     }
   }, [publicKey, connected, tableId, state.table, isProgramDeployed, undelegateAndSettleAll]);
 
+  // -----------------------------------------------------------------------
+  // VRF callback timeout detector — re-fetch state if VRF takes too long
+  // -----------------------------------------------------------------------
+  useEffect(() => {
+    if (!isProgramDeployed) return;
+    const isVrfPhase =
+      state.phase === RoundPhase.Dealing || state.phase === RoundPhase.DealerTurn;
+    if (!isVrfPhase) return;
+
+    const timeoutMs = usePer ? 15_000 : 10_000;
+    const timer = setTimeout(() => {
+      console.warn(`[baccarat] VRF callback timeout (${timeoutMs}ms) in phase ${state.phase}, re-fetching state`);
+      fetchState();
+    }, timeoutMs);
+
+    return () => clearTimeout(timer);
+  }, [state.phase, isProgramDeployed, usePer, fetchState]);
+
   return {
     ...state,
+    usePer,
+    teeError,
     startGame,
     startRound,
     placeBet,

@@ -28,6 +28,18 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Pointer cursor for all interactive elements */
+button:not(:disabled),
+a,
+select,
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
 /* Card flip animation */
 .card-flip {
   perspective: 800px;

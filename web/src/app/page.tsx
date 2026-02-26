@@ -7,6 +7,8 @@ import { useInBetweenLobby } from "@/hooks/useInBetween";
 import { useBaccaratLobby } from "@/hooks/useBaccarat";
 import { useLottery } from "@/hooks/useLottery";
 import { formatCredits, timeUntil } from "@/lib/solana";
+import { TableState } from "@/idl/in_between";
+import { BaccaratTableState } from "@/idl/baccarat";
 
 const GAME_CONFIG = [
   {
@@ -47,13 +49,20 @@ export default function LobbyPage() {
     baccarat.tables.flatMap((t) => t.players.map((p) => p.toBase58()))
   ).size;
 
+  const inBetweenOpenTables = inBetween.tables.filter(
+    (t) => t.state !== TableState.Finished
+  ).length;
+  const baccaratOpenTables = baccarat.tables.filter(
+    (t) => t.state !== BaccaratTableState.Finished
+  ).length;
+
   const games = GAME_CONFIG.map((config, i) => {
     if (i === 0) {
       return {
         ...config,
         stats: [
           { label: "Players Online", value: inBetween.loading ? "—" : String(inBetweenPlayers) },
-          { label: "Tables Open", value: inBetween.loading ? "—" : String(inBetween.tables.length) },
+          { label: "Tables Open", value: inBetween.loading ? "—" : String(inBetweenOpenTables) },
         ],
       };
     }
@@ -78,7 +87,7 @@ export default function LobbyPage() {
       ...config,
       stats: [
         { label: "Players Online", value: baccarat.loading ? "—" : String(baccaratPlayers) },
-        { label: "Tables Open", value: baccarat.loading ? "—" : String(baccarat.tables.length) },
+        { label: "Tables Open", value: baccarat.loading ? "—" : String(baccaratOpenTables) },
       ],
     };
   });

@@ -63,6 +63,22 @@ export async function unsubscribeFromErAccount(
   await connection.removeAccountChangeListener(subscriptionId);
 }
 
+// Re-export SDK TEE auth functions
+export {
+  verifyTeeRpcIntegrity,
+  getAuthToken,
+} from "@magicblock-labs/ephemeral-rollups-sdk";
+
+// Permission PDA derivation (for PER)
+export function derivePermissionPda(
+  account: PublicKey
+): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("permission:"), account.toBuffer()],
+    PERMISSION_PROGRAM_ID
+  );
+}
+
 // Check if an account is currently delegated
 export async function isDelegated(
   connection: Connection,
