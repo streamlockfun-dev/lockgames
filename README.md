@@ -2,7 +2,7 @@
 
 **A conviction-locked gaming layer on Solana — three provably fair on-chain games powered by MagicBlock Ephemeral Rollups and Ephemeral VRF. Diamond hands aren't just a meme here. They're the key to the game.**
 
-Live on Devnet | [GitHub](https://github.com/0xNike/lockgames) | Built by [@0xHao_](https://x.com/0xHao_)
+Live on Devnet | [GitHub](https://github.com/0xNike/Lockgames-Hackathon) | Built by [@0xHao_](https://x.com/0xHao_)
 
 ---
 
