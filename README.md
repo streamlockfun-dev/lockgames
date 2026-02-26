@@ -22,7 +22,7 @@ This isn't just a gaming platform. It's a proof-of-concept for a new primitive: 
 Up to 8 players. Two cards are dealt face-up via VRF — bet whether the third card falls strictly *between* them. Features a pair mechanic (predict higher/lower when cards match), a post penalty (pay 2x into the pot if the third card matches either opener), and a shared pot that creates genuine stakes between players.
 
 ### Baccarat
-Player-vs-house baccarat for up to 7 players with the full standard drawing tableau implemented in Rust on-chain. Multiple VRF calls per round handle the initial deal, optional player draws, and optional dealer draws. Naturals auto-resolve.
+Player-vs-house baccarat for up to 7 players with the full standard drawing tableau implemented in Rust on-chain. Multiple VRF calls per round handle the initial deal, optional player draws, and optional dealer draws. Naturals auto-resolve. Uses PER (Private Ephemeral Rollups) to keep cards encrypted inside a TEE until reveal — preventing players from front-running bets by peeking at hands.
 
 ### TOTO Lottery
 Pick 6 numbers from 1–49. Draws run every 5 minutes via an automated cron keeper. On-chain VRF generates 7 unique winning numbers. Seven prize tiers from jackpot (match all 6) down to match-3. Unawarded pool rolls over — no value escapes the system.
