@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* Lunar New Year — Minimalist Professional */
+  /* Conviction Gaming — Protocol Aesthetic */
   --color-red-primary: #C41E3A;
   --color-red-light: #E63950;
   --color-red-dark: #8C1528;
@@ -19,7 +19,7 @@
 
   /* Fonts */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Noto Serif SC", ui-serif, Georgia, serif;
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
 }
 
 body {

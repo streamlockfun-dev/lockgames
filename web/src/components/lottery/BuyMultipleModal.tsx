@@ -193,7 +193,7 @@ export function BuyMultipleModal({
         <div className="flex items-center justify-between border-b border-border p-4 sm:p-6">
           <h2
             id="buy-multiple-title"
-            className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-gold-primary sm:text-xl"
+            className="font-[var(--font-space-grotesk)] text-lg font-bold text-gold-primary sm:text-xl"
           >
             Buy Multiple Tickets
           </h2>

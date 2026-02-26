@@ -79,7 +79,7 @@ export function CreateTableModal({
         <div className="mb-5 flex items-center justify-between">
           <h2
             id="create-baccarat-title"
-            className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-gold-primary"
+            className="font-[var(--font-space-grotesk)] text-lg font-bold text-gold-primary"
           >
             Create Baccarat Table
           </h2>

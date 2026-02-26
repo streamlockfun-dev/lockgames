@@ -1,6 +1,6 @@
-# Lock Games — Top Chinese New Year Games: Light, Social, Fun — Powered by MagicBlock
+# Lock Games — Stake Your Conviction, Play On-Chain — Powered by MagicBlock
 
-**Three fully on-chain Chinese New Year games on Solana — light, social, fun — built with MagicBlock Ephemeral Rollups and Ephemeral VRF for real-time, verifiably fair gameplay. Social layer powered by Tapestry.**
+**Three provably fair on-chain games on Solana — built with MagicBlock Ephemeral Rollups and Ephemeral VRF for real-time, verifiably fair gameplay. Conviction-locked staking powers the credit economy. Social layer powered by Tapestry.**
 
 Live on Devnet | [GitHub](https://github.com/0xNike/lockgames)
 
@@ -8,7 +8,7 @@ Live on Devnet | [GitHub](https://github.com/0xNike/lockgames)
 
 ## What is Lock Games?
 
-Lock Games is a multiplayer on-chain experience with three Top Chinese New Year games — light, social, fun — **In-Between**, **Baccarat**, and **TOTO Lottery** — all deployed as Anchor programs on Solana devnet. Every card dealt, every lottery number drawn, and every bet resolved happens on-chain with provably fair randomness from MagicBlock's Ephemeral VRF.
+Lock Games is a conviction-locked gaming layer on Solana — three provably fair games — **In-Between**, **Baccarat**, and **TOTO Lottery** — all deployed as Anchor programs on Solana devnet. Stake $LOCK to prove your diamond hands, earn credits, and play. Every card dealt, every lottery number drawn, and every bet resolved happens on-chain with provably fair randomness from MagicBlock's Ephemeral VRF.
 
 The multiplayer card games (In-Between and Baccarat) run entirely on **MagicBlock Ephemeral Rollups** during active gameplay, giving players sub-second transaction speeds without leaving the Solana ecosystem. When a game ends, state is committed back to the base layer for permanent settlement.
 

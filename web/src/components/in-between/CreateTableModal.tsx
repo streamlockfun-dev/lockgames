@@ -70,7 +70,7 @@ export function CreateTableModal({
       />
       <div ref={modalRef} className="relative z-10 mx-4 w-full max-w-md overscroll-contain rounded-xl border border-border bg-bg-card p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
-          <h2 id="create-table-title" className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-gold-primary">
+          <h2 id="create-table-title" className="font-[var(--font-space-grotesk)] text-lg font-bold text-gold-primary">
             Create Table
           </h2>
           <button

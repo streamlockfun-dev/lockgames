@@ -41,7 +41,7 @@ export function GameCard({
             {icon}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary group-hover:text-gold-primary transition-colors">
+            <h3 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary group-hover:text-gold-primary transition-colors">
               {title}
             </h3>
             <p className="mt-1 text-sm text-text-muted">{description}</p>

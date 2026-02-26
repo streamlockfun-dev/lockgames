@@ -52,7 +52,7 @@ export function ProfileSetup({ onSubmit, onClose, existingProfile }: ProfileSetu
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-bg-card p-6 shadow-2xl">
-        <h2 className="font-[var(--font-noto-serif-sc)] text-lg font-bold text-text-primary">
+        <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold text-text-primary">
           {isEdit ? "Edit Profile" : "Set Up Your Profile"}
         </h2>
         <p className="mt-1 text-sm text-text-muted">

@@ -59,7 +59,7 @@ export function RulesModal({ open, onClose, title, children }: RulesModalProps) 
       {/* Modal */}
       <div ref={modalRef} className="relative z-10 mx-4 max-h-[80vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-border bg-bg-card p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="rules-modal-title" className="font-[var(--font-noto-serif-sc)] text-xl font-bold text-gold-primary">
+          <h2 id="rules-modal-title" className="font-[var(--font-space-grotesk)] text-xl font-bold text-gold-primary">
             {title}
           </h2>
           <button
