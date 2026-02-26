@@ -12,7 +12,7 @@ Most on-chain games treat tokens as chips — in one moment, out the next. Lock 
 
 Stake $LOCK, prove you're not going to paper-hand it, and earn credits to play. The longer you lock, the more credits you earn. Then take those credits into three provably fair games where every card dealt and every lottery number drawn is verified on-chain.
 
-This isn't just a gaming platform. It's a proof-of-concept for a new primitive: **staking as a right to participate**. The same philosophy underpins [Streamlock](https://streamlock.xyz) — a Solana token launchpad that uses price-gated vesting streams to reward diamond hands and punish short-term speculation. Lock Games is what that conviction economy looks like when you apply it to gaming.
+This isn't just a gaming platform. It's a proof-of-concept for a new primitive: **staking as a right to participate**. The same philosophy underpins [Streamlock](https://streamlock.fun) — a Solana token launchpad that uses price-gated vesting streams to reward diamond hands and punish short-term speculation. Lock Games is what that conviction economy looks like when you apply it to gaming.
 
 ---
 
@@ -71,7 +71,7 @@ Faucet → Mint $LOCK → Stake (1–72 hours) → Earn Credits → Play → Set
 
 **Settlement**: After a game undelegates, the settlement API reads the final `balances[]` array from the on-chain Table account and atomically adjusts each player's credit balance.
 
-This staking model is the core primitive being explored here. The same mechanism — time-locked conviction unlocking rights within an ecosystem — is the foundation of what [Streamlock](https://streamlock.xyz) is building at the launchpad level. Lock Games is the gaming expression of that idea.
+This staking model is the core primitive being explored here. The same mechanism — time-locked conviction unlocking rights within an ecosystem — is the foundation of what [Streamlock](https://streamlock.fun) is building at the launchpad level. Lock Games is the gaming expression of that idea.
 
 ---
 
